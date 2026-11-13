@@ -1,6 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import AvatarDialog from '@/components/islands/user-center/AvatarDialog';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -14,6 +23,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import Avatar from '@/components/islands/Avatar';
+import type { AccountDeletionStatus } from '@/lib/core/contracts';
 import { apiErrorCopy, flashToast } from '@/lib/feedback';
 import type { Locale, SettingsCopy } from '@/lib/i18n';
 
@@ -26,6 +36,8 @@ export interface SettingsUser {
   avatarUrl: string | null;
   /** "Always show NSFW content" (0.96.0) — the account-level hard switch. */
   showNsfw: boolean;
+  /** Most recent sign-in, display-formatted server-side (0.136.0); '' when never. */
+  lastLoginAt: string;
 }
 
 interface Props {
@@ -61,6 +73,16 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
   // standalone account flag, PATCHed as its own field.
   const [showNsfw, setShowNsfw] = useState<boolean>(user.showNsfw);
   const [showNsfwBusy, setShowNsfwBusy] = useState(false);
+  // The deletion countdown: null until the status answers (the section
+  // stays out of the layout while unknown, so a pending holder never sees
+  // a "delete" button flash before the banner).
+  const [deletionStatus, setDeletionStatus] = useState<AccountDeletionStatus | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteState, setDeleteState] = useState<string | null>(null);
+  const [pendingNotice, setPendingNotice] = useState<'requested' | null>(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelState, setCancelState] = useState<'withdrawn' | string | null>(null);
 
   const toggleShowNsfw = async (next: boolean) => {
     setShowNsfw(next);
@@ -89,6 +111,111 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
   };
 
   const profileError = errorText(profileState);
+
+  const applyStatus = (payload: {
+    pending?: unknown;
+    requestedAt?: unknown;
+    effectiveAt?: unknown;
+  }) => {
+    setDeletionStatus({
+      pending: payload.pending === true,
+      requestedAt: typeof payload.requestedAt === 'string' ? payload.requestedAt : null,
+      effectiveAt: typeof payload.effectiveAt === 'string' ? payload.effectiveAt : null,
+    });
+  };
+
+  // The countdown outlives the panel (a cron owns the execution), so the
+  // section re-reads the status on every mount instead of caching it.
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const response = await fetch('/api/account/deletion/');
+        const json = (await response.json().catch(() => null)) as {
+          ok?: boolean;
+          pending?: unknown;
+          requestedAt?: unknown;
+          effectiveAt?: unknown;
+        } | null;
+        if (json?.ok) applyStatus(json);
+      } catch {
+        // Status unknown: the section stays hidden, nothing else degrades.
+      }
+    };
+    void load();
+  }, []);
+
+  const submitDeletion = async (event: React.SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setDeleteBusy(true);
+    setDeleteState(null);
+    try {
+      const response = await fetch('/api/account/deletion/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: String(data.get('currentPassword') ?? '') }),
+      });
+      const json = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        code?: string;
+        pending?: unknown;
+        requestedAt?: unknown;
+        effectiveAt?: unknown;
+      } | null;
+      if (json?.ok) {
+        applyStatus(json);
+        setDeleteOpen(false);
+        setPendingNotice('requested');
+      } else {
+        setDeleteState(json?.code ?? 'generic');
+      }
+    } catch {
+      setDeleteState('generic');
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
+  const withdrawDeletion = async () => {
+    setCancelBusy(true);
+    setCancelState(null);
+    try {
+      const response = await fetch('/api/account/deletion/', { method: 'DELETE' });
+      const json = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        code?: string;
+        pending?: unknown;
+        requestedAt?: unknown;
+        effectiveAt?: unknown;
+      } | null;
+      if (json?.ok) {
+        applyStatus(json);
+        setPendingNotice(null);
+        setCancelState('withdrawn');
+      } else {
+        setCancelState(json?.code ?? 'generic');
+      }
+    } catch {
+      setCancelState('generic');
+    } finally {
+      setCancelBusy(false);
+    }
+  };
+
+  // The execution date renders in the locale's own calendar form; the
+  // countdown counts whole calendar days left before it.
+  const deletionDate =
+    deletionStatus?.effectiveAt !== undefined && deletionStatus?.effectiveAt !== null
+      ? new Date(deletionStatus.effectiveAt).toLocaleDateString(locale.replace('_', '-'), {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        })
+      : '';
+  const daysLeft =
+    deletionStatus?.effectiveAt != null
+      ? Math.max(0, Math.ceil((Date.parse(deletionStatus.effectiveAt) - Date.now()) / 86_400_000))
+      : 0;
 
   const submitProfile = async (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -294,8 +421,11 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
         </form>
       </section>
 
-      <section className="p-6">
+      <section className="border-b border-border p-6">
         <h3 className="text-sm font-semibold tracking-wide text-foreground">{copy.accountTitle}</h3>
+        <p className="mt-1 text-xs text-body-muted">
+          {copy.lastLoginLabel} · {user.lastLoginAt || '—'}
+        </p>
         <form onSubmit={(event) => void submitAccount(event)} className="mt-3 flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
@@ -363,6 +493,104 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
           </Button>
         </form>
       </section>
+
+      {deletionStatus !== null && (
+        <section className="p-6">
+          <h3 className="text-sm font-semibold tracking-wide text-foreground">
+            {copy.dangerTitle}
+          </h3>
+          {deletionStatus.pending ? (
+            <div className="mt-3 rounded-lg border border-error/40 bg-error/5 p-4">
+              <p className="text-sm font-semibold text-error">{copy.deletionPendingTitle}</p>
+              <p className="mt-1 text-sm text-foreground">
+                {copy.deletionPendingHint(deletionDate)}
+              </p>
+              <p className="mt-1 text-xs text-body-muted">{copy.deletionDaysLeft(daysLeft)}</p>
+              {cancelState && cancelState !== 'withdrawn' && (
+                <p role="alert" className="mt-2 text-sm text-error">
+                  {apiErrorCopy(cancelState, locale)}
+                </p>
+              )}
+              {cancelState === 'withdrawn' ? (
+                <p role="status" className="mt-2 text-sm text-foreground">
+                  {copy.deletionWithdrawn}
+                </p>
+              ) : (
+                <>
+                  <p className="mt-2 text-xs text-body-muted">{copy.deletionWithdrawHint}</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={cancelBusy}
+                    className="mt-3"
+                    onClick={() => void withdrawDeletion()}
+                  >
+                    {copy.deletionWithdraw}
+                  </Button>
+                </>
+              )}
+              {pendingNotice === 'requested' && (
+                <p role="status" className="mt-2 text-xs text-body-muted">
+                  {copy.deletionRequested}
+                </p>
+              )}
+            </div>
+          ) : (
+            <>
+              <p className="mt-3 text-sm text-body-muted">{copy.dangerDescription}</p>
+              <Button
+                variant="destructive"
+                size="sm"
+                className="mt-3"
+                onClick={() => {
+                  setDeleteState(null);
+                  setDeleteOpen(true);
+                }}
+              >
+                {copy.dangerTitle}
+              </Button>
+            </>
+          )}
+        </section>
+      )}
+
+      <AlertDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          setDeleteOpen(open);
+          if (!open) setDeleteState(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{copy.dangerTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{copy.deletionDialogDesc}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <form onSubmit={(event) => void submitDeletion(event)} className="flex flex-col gap-4">
+            <Field>
+              <FieldLabel htmlFor="st-delete-password">{copy.currentPasswordLabel}</FieldLabel>
+              <Input
+                id="st-delete-password"
+                name="currentPassword"
+                type="password"
+                required
+                autoComplete="current-password"
+              />
+            </Field>
+            {deleteState && (
+              <p role="alert" className="text-sm text-error">
+                {apiErrorCopy(deleteState, locale)}
+              </p>
+            )}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleteBusy}>{copy.cancel}</AlertDialogCancel>
+              <Button type="submit" variant="destructive" disabled={deleteBusy}>
+                {copy.deletionConfirm}
+              </Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

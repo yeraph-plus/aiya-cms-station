@@ -6,6 +6,7 @@
 import AppShell from '@/components/layout/AppShell.astro';
 import SettingsPanel from '@/components/islands/user-center/SettingsPanel';
 import { rewriteMediaUrl } from '@/lib/media';
+import { displayDate } from '@/lib/format';
 import { LOCALE_OPTIONS, settingsCopy, t } from '@/lib/i18n';
 import { loadPage } from '@/lib/page.server';
 import { setCrumbs } from '@/lib/breadcrumbs';
@@ -48,6 +49,7 @@ const user = page.ok ? page.value.data : null;
         locale: user.locale,
         showNsfw: user.showNsfw,
         avatarUrl: user.avatar.url ? rewriteMediaUrl(user.avatar.url) : null,
+        lastLoginAt: displayDate(user.lastLoginAt, page.locale, page.site.timezone),
       }}
       copy={settingsCopy(copy)}
     />

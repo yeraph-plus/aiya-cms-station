@@ -352,6 +352,20 @@ const zh_CN = {
     resetSent: '如果该邮箱已注册，重置链接已发送，请查收。',
     resetInvalid: '重置链接无效或已过期。',
     resetDone: '密码已重置，现在可以用新密码登录了。',
+    lastLoginLabel: '上次登录',
+    dangerTitle: '删除账号',
+    dangerDescription:
+      '申请后账号进入找回期并锁定全部写操作，期间登录一次即可撤销；到期后内容将转归站长、评论匿名化，账号无法恢复。',
+    deletionPendingTitle: '账号已申请删除',
+    deletionPendingHint: (date: string) => `将于 ${date} 执行删除，期间账号处于锁定状态。`,
+    deletionDaysLeft: (days: number) => `距执行还有 ${days} 天`,
+    deletionWithdrawHint: '改变主意？登录一次即可撤销，也可以在这里直接撤销。',
+    deletionWithdraw: '撤销删除申请',
+    deletionWithdrawn: '已撤销删除申请，账号恢复正常。',
+    deletionDialogDesc:
+      '输入当前密码确认删除申请。到期前登录一次即可撤销；到期后内容转归站长、评论匿名化，账号无法恢复。',
+    deletionConfirm: '确认申请删除',
+    deletionRequested: '删除申请已提交。',
   },
   membership: {
     sponsorTitle: '会员',
@@ -534,6 +548,9 @@ const zh_CN = {
     aiya_upload_type: '不支持的文件类型，请使用图片文件。',
     aiya_upload_url: '文件地址解析失败，请稍后重试。',
     aiya_upload_write: '文件保存失败，请稍后重试。',
+    aiya_deletion_pending: '已有等待中的删除申请。',
+    aiya_account_staff: '员工级账号无法在此删除，请联系站长。',
+    aiya_no_pending_deletion: '当前没有等待中的删除申请。',
     // fallbacks
     aiya_db_error: '服务暂时不可用，请稍后重试。',
     aiya_rate_limited: '操作过于频繁，请稍后再试。',

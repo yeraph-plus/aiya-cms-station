@@ -87,6 +87,18 @@ export function settingsCopy(copy: Dictionary) {
     saved: copy.settings.saved,
     passwordSaved: copy.settings.passwordSaved,
     authFailed: copy.shell.authFailed,
+    lastLoginLabel: copy.settings.lastLoginLabel,
+    dangerTitle: copy.settings.dangerTitle,
+    dangerDescription: copy.settings.dangerDescription,
+    deletionPendingTitle: copy.settings.deletionPendingTitle,
+    deletionPendingHint: copy.settings.deletionPendingHint,
+    deletionDaysLeft: copy.settings.deletionDaysLeft,
+    deletionWithdrawHint: copy.settings.deletionWithdrawHint,
+    deletionWithdraw: copy.settings.deletionWithdraw,
+    deletionWithdrawn: copy.settings.deletionWithdrawn,
+    deletionDialogDesc: copy.settings.deletionDialogDesc,
+    deletionConfirm: copy.settings.deletionConfirm,
+    deletionRequested: copy.settings.deletionRequested,
   };
 }
 

@@ -353,6 +353,22 @@ const en_US: Dictionary = {
     resetSent: 'If that email is registered, a reset link has been sent.',
     resetInvalid: 'This reset link is invalid or has expired.',
     resetDone: 'Password reset — you can now sign in with the new password.',
+    lastLoginLabel: 'Last sign-in',
+    dangerTitle: 'Delete account',
+    dangerDescription:
+      'Once requested, the account enters a recovery window with all writes locked. Signing in once withdraws the request; after it runs, content moves to the site owner and comments are anonymized.',
+    deletionPendingTitle: 'Account deletion requested',
+    deletionPendingHint: (date: string) =>
+      `Deletion runs on ${date}; the account stays locked until then.`,
+    deletionDaysLeft: (days: number) => `${days} ${days === 1 ? 'day' : 'days'} left`,
+    deletionWithdrawHint:
+      'Changed your mind? Signing in withdraws the request — or withdraw it right here.',
+    deletionWithdraw: 'Withdraw deletion request',
+    deletionWithdrawn: 'Deletion request withdrawn — the account is back to normal.',
+    deletionDialogDesc:
+      'Enter your current password to submit the deletion request. Sign in once before the deadline to withdraw it; afterwards content moves to the site owner, comments are anonymized, and the account cannot be restored.',
+    deletionConfirm: 'Request deletion',
+    deletionRequested: 'Deletion request submitted.',
   },
   membership: {
     sponsorTitle: 'Membership',
@@ -534,6 +550,9 @@ const en_US: Dictionary = {
     aiya_upload_type: 'This file type is not supported. Please use an image file.',
     aiya_upload_url: 'The file URL could not be resolved. Please try again later.',
     aiya_upload_write: 'The file could not be saved. Please try again later.',
+    aiya_deletion_pending: 'A deletion request is already waiting.',
+    aiya_account_staff: 'Staff accounts cannot be deleted here; please contact the site owner.',
+    aiya_no_pending_deletion: 'No deletion request is waiting.',
     generic: 'Something went wrong, please try again later.',
   },
 };

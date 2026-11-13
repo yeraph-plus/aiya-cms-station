@@ -1,6 +1,23 @@
 {
   "contractVersion": "1",
   "dtos": {
+    "AccountDeletionStatus": [
+      {
+        "name": "pending",
+        "type": "bool",
+        "nullable": false
+      },
+      {
+        "name": "requestedAt",
+        "type": "string",
+        "nullable": true
+      },
+      {
+        "name": "effectiveAt",
+        "type": "string",
+        "nullable": true
+      }
+    ],
     "AdSlot": [
       {
         "name": "url",
@@ -1569,6 +1586,11 @@
         "name": "description",
         "type": "string",
         "nullable": false
+      },
+      {
+        "name": "channels",
+        "type": "array",
+        "nullable": false
       }
     ],
     "TiersPayload": [
@@ -1692,6 +1714,11 @@
         "name": "stats",
         "type": "ProfileStats",
         "nullable": true
+      },
+      {
+        "name": "lastLoginAt",
+        "type": "string",
+        "nullable": false
       }
     ]
   }

@@ -136,6 +136,7 @@ const initialTab =
             avatarUrl: page.value.user.avatar.url
               ? rewriteMediaUrl(page.value.user.avatar.url)
               : null,
+            lastLoginAt: displayDate(page.value.user.lastLoginAt, page.locale, page.site.timezone),
           },
           copy: settingsCopy(copy),
           localeOptions: LOCALE_OPTIONS,

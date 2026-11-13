@@ -192,6 +192,7 @@ describe('reads and writes', () => {
               role: 'subscriber',
               banned: false,
               showNsfw: false,
+              lastLoginAt: '2026-01-01T00:00:00+08:00',
               avatar: { url: '', thumbUrl: '' },
               stats: { favorites: 0, contributions: 0, followers: 0 },
             },
@@ -236,6 +237,29 @@ describe('reads and writes', () => {
     expect(new URL(requests[1].url).pathname).toBe('/wp-json/aiya/core/v1/discussions/5');
 
     await client.deleteDiscussionReply(5, 9);
+    expect(requests[2].method).toBe('DELETE');
+    expect(requests[2].body).toBeNull();
+  });
+
+  it('covers the account-deletion countdown routes', async () => {
+    const status = {
+      pending: true,
+      requestedAt: '2026-11-14T00:00:00+08:00',
+      effectiveAt: '2027-01-01T00:00:00+08:00',
+    };
+    const { client, requests } = clientWith(async () => okJson({ data: status, meta: META }), {
+      bearer: '12.abcdefghijklmnop',
+    });
+
+    await client.accountDeletionStatus();
+    expect(requests[0].method).toBe('GET');
+    expect(requests[0].body).toBeNull();
+
+    await client.requestAccountDeletion({ currentPassword: 'pw-123456' });
+    expect(requests[1].method).toBe('POST');
+    expect(JSON.parse(requests[1].body!)).toEqual({ currentPassword: 'pw-123456' });
+
+    await client.cancelAccountDeletion();
     expect(requests[2].method).toBe('DELETE');
     expect(requests[2].body).toBeNull();
   });

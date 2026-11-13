@@ -349,6 +349,20 @@ const zh_TW: Dictionary = {
     resetSent: '如果該信箱已註冊，重設連結已寄出，請查收。',
     resetInvalid: '重設連結無效或已過期。',
     resetDone: '密碼已重設，現在可以用新密碼登入了。',
+    lastLoginLabel: '上次登入',
+    dangerTitle: '刪除帳號',
+    dangerDescription:
+      '申請後帳號進入找回期並鎖定全部寫操作，期間登入一次即可撤銷；到期後內容將轉歸站長、評論匿名化，帳號無法恢復。',
+    deletionPendingTitle: '帳號已申請刪除',
+    deletionPendingHint: (date: string) => `將於 ${date} 執行刪除，期間帳號處於鎖定狀態。`,
+    deletionDaysLeft: (days: number) => `距執行還有 ${days} 天`,
+    deletionWithdrawHint: '改變主意？登入一次即可撤銷，也可以在這裡直接撤銷。',
+    deletionWithdraw: '撤銷刪除申請',
+    deletionWithdrawn: '已撤銷刪除申請，帳號恢復正常。',
+    deletionDialogDesc:
+      '輸入目前密碼確認刪除申請。到期前登入一次即可撤銷；到期後內容轉歸站長、評論匿名化，帳號無法恢復。',
+    deletionConfirm: '確認申請刪除',
+    deletionRequested: '刪除申請已提交。',
   },
   membership: {
     sponsorTitle: '會員',
@@ -525,6 +539,9 @@ const zh_TW: Dictionary = {
     aiya_upload_type: '不支援的檔案類型，請使用圖片檔案。',
     aiya_upload_url: '檔案網址解析失敗，請稍後再試。',
     aiya_upload_write: '檔案儲存失敗，請稍後再試。',
+    aiya_deletion_pending: '已有等待中的刪除申請。',
+    aiya_account_staff: '員工級帳號無法在此刪除，請聯絡站長。',
+    aiya_no_pending_deletion: '目前沒有等待中的刪除申請。',
     generic: '出錯了，請稍後重試。',
   },
 };

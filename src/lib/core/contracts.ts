@@ -666,12 +666,28 @@ export const userSchema = z.object({
   avatar: avatarImageSchema,
   /** Owner-facing profile counters (posts / favorited / followers). */
   stats: profileStatsSchema.nullable(),
+  /** Most recent successful sign-in (0.136.0); '' when never signed in. */
+  lastLoginAt: isoOrEmptySchema,
 });
 export const authSessionSchema = z.object({
   token: z.string().min(16),
   /** Unix seconds. */
   expiresAt: count,
   user: userSchema,
+});
+/** The owner's self-service deletion countdown (`/users/me/account-deletion`,
+    0.136.0): pending true means the account is write-locked until
+    effectiveAt and signing in once withdraws the request. */
+export const accountDeletionStatusSchema = z.object({
+  pending: z.boolean(),
+  requestedAt: isoSchema.nullable(),
+  effectiveAt: isoSchema.nullable(),
+});
+export type AccountDeletionStatus = z.infer<typeof accountDeletionStatusSchema>;
+/** The request body: the current-password re-auth the backend gates the
+    submission behind (same proof the email change rides). */
+export const accountDeletionRequestSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
 });
 
 // ---------------------------------------------------------------------------
@@ -884,6 +900,7 @@ export const fileDownloadResponseSchema = itemEnvelope(fileDownloadSchema);
 export const commentsResponseSchema = listEnvelope(commentSchema);
 export const commentCreatedResponseSchema = itemEnvelope(commentCreatedSchema);
 export const meResponseSchema = itemEnvelope(userSchema);
+export const accountDeletionResponseSchema = itemEnvelope(accountDeletionStatusSchema);
 export const followingResponseSchema = listEnvelope(authorSchema);
 export const followStateSchema = itemEnvelope(z.object({ following: z.boolean() }));
 export const authSessionResponseSchema = itemEnvelope(authSessionSchema);

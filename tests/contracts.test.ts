@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  accountDeletionStatusSchema,
   creditBalanceSchema,
   creditEntrySchema,
   creditGrantSchema,
@@ -240,6 +241,7 @@ describe('user and notification contracts', () => {
       registeredAt: '2026-01-01T00:00:00+08:00',
       role: 'subscriber',
       banned: false,
+      lastLoginAt: '2026-11-14T00:00:00+08:00',
       showNsfw: false,
       avatar: { url: '', thumbUrl: '' },
       stats: { favorites: 3, contributions: 1, followers: 0 },
@@ -483,6 +485,7 @@ const snapshot: Snapshot = JSON.parse(
 );
 
 const manifest: Record<string, z.ZodType> = {
+  AccountDeletionStatus: accountDeletionStatusSchema,
   AdSlot: adSlotSchema,
   ChatMessage: chatMessageSchema,
   ChannelPost: channelPostSchema,

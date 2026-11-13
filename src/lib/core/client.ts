@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  accountDeletionRequestSchema,
+  accountDeletionResponseSchema,
   authSessionResponseSchema,
   commentCreatedResponseSchema,
   commentCreateSchema,
@@ -135,7 +137,8 @@ const WRITE_ALLOWLIST: ReadonlyArray<{ method: WriteMethod; pattern: RegExp }> =
     pattern:
       /^auth\/(login|register|logout|password-reset-request|password-reset\/validate|password-reset)$/,
   },
-  { method: 'POST', pattern: /^users\/me\/(favorites|password)$/ },
+  { method: 'POST', pattern: /^users\/me\/(favorites|password|account-deletion)$/ },
+  { method: 'DELETE', pattern: /^users\/me\/account-deletion$/ },
   { method: 'POST', pattern: /^uploads\/image$/ },
   // The multipart uploads bypass request() (FormData bodies) — listed so
   // the allowlist stays the complete map of writable routes.
@@ -519,6 +522,14 @@ export function createAiyaClient(options: ClientOptions) {
         body: passwordChangeSchema.parse(input),
       }),
     removeAvatar: () => request('DELETE', 'users/me/avatar', meResponseSchema),
+    accountDeletionStatus: () =>
+      request('GET', 'users/me/account-deletion', accountDeletionResponseSchema),
+    requestAccountDeletion: (input: { currentPassword: string }) =>
+      request('POST', 'users/me/account-deletion', accountDeletionResponseSchema, {
+        body: accountDeletionRequestSchema.parse(input),
+      }),
+    cancelAccountDeletion: () =>
+      request('DELETE', 'users/me/account-deletion', accountDeletionResponseSchema),
     following: (query: FavoritesListQuery = {}) =>
       request('GET', 'users/me/following', followingResponseSchema, {
         query: favoritesQuerySchema.parse(query),
