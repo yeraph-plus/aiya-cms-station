@@ -24,6 +24,7 @@ if (page.ok) setCrumbs(Astro.locals, page.locale, [{ label: copy.shell.notificat
   {page.ok && (
     <NotificationFeed
       client:load
+      locale={page.locale}
       localeTag={toBcp47(page.locale)}
       timezone={page.site.timezone}
       copy={{

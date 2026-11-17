@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+import { LoaderCircleIcon } from 'lucide-react';
 
 import AvatarDialog from '@/components/islands/user-center/AvatarDialog';
 import {
@@ -23,9 +25,10 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import Avatar from '@/components/islands/Avatar';
+import Spinner from '@/components/islands/Spinner';
 import type { AccountDeletionStatus } from '@/lib/core/contracts';
-import { apiErrorCopy, flashToast } from '@/lib/feedback';
-import type { Locale, SettingsCopy } from '@/lib/i18n';
+import { apiErrorCopy, toastApiError } from '@/lib/feedback';
+import { t, type Locale, type SettingsCopy } from '@/lib/i18n';
 
 export interface SettingsUser {
   nickname: string;
@@ -73,6 +76,7 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
   // standalone account flag, PATCHed as its own field.
   const [showNsfw, setShowNsfw] = useState<boolean>(user.showNsfw);
   const [showNsfwBusy, setShowNsfwBusy] = useState(false);
+  const showNsfwLock = useRef(false);
   // The deletion countdown: null until the status answers (the section
   // stays out of the layout while unknown, so a pending holder never sees
   // a "delete" button flash before the banner).
@@ -85,6 +89,9 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
   const [cancelState, setCancelState] = useState<'withdrawn' | string | null>(null);
 
   const toggleShowNsfw = async (next: boolean) => {
+    if (showNsfwLock.current) return;
+    showNsfwLock.current = true;
+    const previous = showNsfw;
     setShowNsfw(next);
     setShowNsfwBusy(true);
     try {
@@ -93,14 +100,19 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ showNsfw: next }),
       });
-      if (!response.ok) {
-        setShowNsfw(!next);
-        flashToast({ kind: 'error', message: apiErrorCopy('generic', locale) });
+      const json = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        code?: string;
+      } | null;
+      if (!response.ok || json?.ok !== true) {
+        setShowNsfw(previous);
+        toastApiError(json?.code, locale);
       }
     } catch {
-      setShowNsfw(!next);
-      flashToast({ kind: 'error', message: apiErrorCopy('generic', locale) });
+      setShowNsfw(previous);
+      toastApiError(null, locale);
     } finally {
+      showNsfwLock.current = false;
       setShowNsfwBusy(false);
     }
   };
@@ -403,6 +415,7 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
                 />
               </div>
               <p className="text-xs text-body-muted">{copy.alwaysShowNsfwHint}</p>
+              {showNsfwBusy && <Spinner label={t(locale).common.saving} />}
             </Field>
           </div>
           {profileError && (
@@ -415,7 +428,19 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
               {copy.saved}
             </p>
           )}
-          <Button type="submit" disabled={profileBusy} className="self-start">
+          <Button
+            type="submit"
+            size="touch"
+            disabled={profileBusy}
+            className="w-full sm:w-auto sm:self-end"
+          >
+            {profileBusy && (
+              <LoaderCircleIcon
+                data-icon="inline-start"
+                className="animate-spin"
+                aria-hidden="true"
+              />
+            )}
             {copy.save}
           </Button>
         </form>
@@ -488,7 +513,19 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
               {copy.saved}
             </p>
           )}
-          <Button type="submit" disabled={accountBusy || nothingToSave} className="self-start">
+          <Button
+            type="submit"
+            size="touch"
+            disabled={accountBusy || nothingToSave}
+            className="w-full sm:w-auto sm:self-end"
+          >
+            {accountBusy && (
+              <LoaderCircleIcon
+                data-icon="inline-start"
+                className="animate-spin"
+                aria-hidden="true"
+              />
+            )}
             {copy.save}
           </Button>
         </form>
@@ -583,8 +620,17 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
               </p>
             )}
             <AlertDialogFooter>
-              <AlertDialogCancel disabled={deleteBusy}>{copy.cancel}</AlertDialogCancel>
-              <Button type="submit" variant="destructive" disabled={deleteBusy}>
+              <AlertDialogCancel size="touch" disabled={deleteBusy}>
+                {copy.cancel}
+              </AlertDialogCancel>
+              <Button type="submit" size="touch" variant="destructive" disabled={deleteBusy}>
+                {deleteBusy && (
+                  <LoaderCircleIcon
+                    data-icon="inline-start"
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
+                )}
                 {copy.deletionConfirm}
               </Button>
             </AlertDialogFooter>

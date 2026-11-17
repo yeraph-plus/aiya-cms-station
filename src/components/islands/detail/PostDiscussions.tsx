@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -231,92 +232,94 @@ export default function PostDiscussions({
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85svh] gap-0 overflow-y-auto">
+        <DialogContent closeLabel={t(locale).shell.close} className="gap-0">
           <DialogHeader>
             <DialogTitle>{community.newThread}</DialogTitle>
             <DialogDescription>{community.bindHint}</DialogDescription>
           </DialogHeader>
-          <div className="mt-4 flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <Select value={template} onValueChange={pickTemplate}>
-                <SelectTrigger
-                  size="sm"
-                  className="min-w-0 flex-1 bg-surface text-xs font-normal"
-                  aria-label={community.templateLabel}
-                >
-                  <SelectValue placeholder={community.templateLabel} />
-                </SelectTrigger>
-                <SelectContent>
-                  {templates.map((candidate) => (
-                    <SelectItem key={candidate.value} value={candidate.value}>
-                      {candidate.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {boards.length > 0 && (
-                <Select value={board} onValueChange={setBoard}>
+          <DialogBody>
+            <div className="mt-4 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Select value={template} onValueChange={pickTemplate}>
                   <SelectTrigger
                     size="sm"
-                    className="w-[130px] shrink-0 bg-surface text-xs font-normal"
-                    aria-label={community.boardFilter}
+                    className="min-w-0 flex-1 bg-surface text-xs font-normal"
+                    aria-label={community.templateLabel}
                   >
-                    <SelectValue />
+                    <SelectValue placeholder={community.templateLabel} />
                   </SelectTrigger>
                   <SelectContent>
-                    {boards.map((candidate) => (
-                      <SelectItem key={candidate.slug} value={candidate.slug}>
-                        {candidate.name}
+                    {templates.map((candidate) => (
+                      <SelectItem key={candidate.value} value={candidate.value}>
+                        {candidate.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              )}
-            </div>
-            <PostEditorBlock
-              mode="composer"
-              title={title}
-              onTitleChange={setTitle}
-              initialHtml={draftHtml}
-              onHtmlChange={setDraftHtml}
-              bodyPlaceholder={community.composerPlaceholder}
-              onImageFile={onPickImage}
-              images={images}
-              onRemoveImage={(index) => setImages((prev) => prev.filter((_, i) => i !== index))}
-              uploading={uploading}
-              labels={{
-                title: community.titleLabel,
-                titleOptional: community.titleOptional,
-                removeImage: community.removeAttachment,
-                bold: community.bold,
-                italic: community.italic,
-                underline: community.underline,
-                strike: community.strike,
-                quote: community.quote,
-                spoiler: community.spoiler,
-                image: community.imageUpload,
-                smile: community.smilies,
-              }}
-            />
-            <div className="flex items-center justify-end gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={publishing}
-                onClick={() => setOpen(false)}
-              >
-                {community.cancel}
-              </Button>
-              <Button size="sm" disabled={publishing || !hasDraft} onClick={() => void publish()}>
-                {publishing ? (
-                  <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <MessageSquarePlusIcon className="size-3.5" aria-hidden="true" />
+                {boards.length > 0 && (
+                  <Select value={board} onValueChange={setBoard}>
+                    <SelectTrigger
+                      size="sm"
+                      className="w-[130px] shrink-0 bg-surface text-xs font-normal"
+                      aria-label={community.boardFilter}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {boards.map((candidate) => (
+                        <SelectItem key={candidate.slug} value={candidate.slug}>
+                          {candidate.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 )}
-                {community.publish}
-              </Button>
+              </div>
+              <PostEditorBlock
+                mode="composer"
+                title={title}
+                onTitleChange={setTitle}
+                initialHtml={draftHtml}
+                onHtmlChange={setDraftHtml}
+                bodyPlaceholder={community.composerPlaceholder}
+                onImageFile={onPickImage}
+                images={images}
+                onRemoveImage={(index) => setImages((prev) => prev.filter((_, i) => i !== index))}
+                uploading={uploading}
+                labels={{
+                  title: community.titleLabel,
+                  titleOptional: community.titleOptional,
+                  removeImage: community.removeAttachment,
+                  bold: community.bold,
+                  italic: community.italic,
+                  underline: community.underline,
+                  strike: community.strike,
+                  quote: community.quote,
+                  spoiler: community.spoiler,
+                  image: community.imageUpload,
+                  smile: community.smilies,
+                }}
+              />
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={publishing}
+                  onClick={() => setOpen(false)}
+                >
+                  {community.cancel}
+                </Button>
+                <Button size="sm" disabled={publishing || !hasDraft} onClick={() => void publish()}>
+                  {publishing ? (
+                    <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <MessageSquarePlusIcon className="size-3.5" aria-hidden="true" />
+                  )}
+                  {community.publish}
+                </Button>
+              </div>
             </div>
-          </div>
+          </DialogBody>
         </DialogContent>
       </Dialog>
     </section>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 
 import { LoaderCircleIcon, MessageCircleIcon, MessageSquareQuoteIcon, XIcon } from 'lucide-react';
 
@@ -12,6 +12,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
+import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import RichEditor, { AttachmentStrip } from '@/components/islands/user-center/RichEditor';
 import { sanitizeCommentHtml } from '@/lib/content';
@@ -21,6 +22,8 @@ import { displayDate } from '@/lib/format';
 import { rewriteMediaUrl } from '@/lib/media';
 import { t, type Locale } from '@/lib/i18n';
 import { apiErrorCopy } from '@/lib/feedback';
+import { appendUnique } from '@/lib/feed-loader';
+import { useFeedLoader } from '@/lib/use-feed-loader';
 import { uploadImage } from '@/lib/upload';
 
 type Pagination = Pick<WirePagination, 'page' | 'totalPages' | 'hasNext'>;
@@ -109,6 +112,7 @@ export default function CommentSection({
   timezone,
 }: Props) {
   const copy = t(locale).comments;
+  const formId = useId();
   const community = t(locale).community;
   const editorLabels = {
     bold: community.bold,
@@ -125,9 +129,8 @@ export default function CommentSection({
   // first, so display order reverses WITHIN a page — a whole-array reversal
   // would hoist an older page above the newer one after "load more".
   const [pages, setPages] = useState<Comment[][]>([initial]);
-  const [page, setPage] = useState(pagination.page);
   const [hasNext, setHasNext] = useState(pagination.hasNext);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const cursorRef = useRef({ page: pagination.page, hasNext: pagination.hasNext });
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [html, setHtml] = useState('');
   const [images, setImages] = useState<string[]>([]);
@@ -154,27 +157,41 @@ export default function CommentSection({
 
   const canComment = !closed && (loggedIn || !settings.commentRegistration);
 
-  const loadMore = async () => {
-    setLoadingMore(true);
-    try {
+  const {
+    loading: loadingMore,
+    failed: loadFailed,
+    run: loadPage,
+    retry,
+    blocked,
+  } = useFeedLoader({
+    request: async (nextPage: number) => {
       const response = await fetch(
-        `/api/content/${postId}/comments/?page=${page + 1}&perPage=${perPage}&order=${order}`,
+        `/api/content/${postId}/comments/?page=${nextPage}&perPage=${perPage}&order=${order}`,
       );
       const json = (await response.json().catch(() => null)) as {
         ok?: boolean;
         items?: Comment[];
         pagination?: Pagination;
       } | null;
-      if (json?.ok && json.items) {
-        setPages((prev) => [...prev, json.items ?? []]);
-        setPage(json.pagination?.page ?? page + 1);
-        setHasNext(json.pagination?.hasNext ?? false);
+      if (!response.ok || !json?.ok || !json.items || !json.pagination) {
+        throw new Error('Comments unavailable');
       }
-    } catch {
-      /* keep current list */
-    } finally {
-      setLoadingMore(false);
-    }
+      return { items: json.items, pagination: json.pagination };
+    },
+    commit: (_nextPage, result) => {
+      setPages((prev) => {
+        const prefix = prev.flat();
+        return [
+          ...prev,
+          appendUnique(prefix, result.items, (item) => item.id).slice(prefix.length),
+        ];
+      });
+      cursorRef.current = result.pagination;
+      setHasNext(result.pagination.hasNext);
+    },
+  });
+  const loadMore = () => {
+    if (!blocked() && cursorRef.current.hasNext) void loadPage(cursorRef.current.page + 1);
   };
 
   const upload = async (file: File) => {
@@ -278,23 +295,33 @@ export default function CommentSection({
           <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
             {!loggedIn && (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Input
-                  value={guestName}
-                  onChange={(event) => setGuestName(event.target.value)}
-                  placeholder={copy.guestName}
-                  aria-label={copy.guestName}
-                  maxLength={245}
-                  required={settings.requireNameEmail}
-                />
-                <Input
-                  type="email"
-                  value={guestEmail}
-                  onChange={(event) => setGuestEmail(event.target.value)}
-                  placeholder={copy.guestEmail}
-                  aria-label={copy.guestEmail}
-                  maxLength={254}
-                  required={settings.requireNameEmail}
-                />
+                <Field>
+                  <FieldLabel htmlFor={`${formId}-guest-name`}>{copy.guestName}</FieldLabel>
+                  <Input
+                    id={`${formId}-guest-name`}
+                    autoComplete="nickname"
+                    value={guestName}
+                    onChange={(event) => setGuestName(event.target.value)}
+                    placeholder={copy.guestName}
+                    aria-label={copy.guestName}
+                    maxLength={245}
+                    required={settings.requireNameEmail}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`${formId}-guest-email`}>{copy.guestEmail}</FieldLabel>
+                  <Input
+                    id={`${formId}-guest-email`}
+                    autoComplete="email"
+                    type="email"
+                    value={guestEmail}
+                    onChange={(event) => setGuestEmail(event.target.value)}
+                    placeholder={copy.guestEmail}
+                    aria-label={copy.guestEmail}
+                    maxLength={254}
+                    required={settings.requireNameEmail}
+                  />
+                </Field>
               </div>
             )}
             {replyTo && (
@@ -328,20 +355,23 @@ export default function CommentSection({
                 onRemove={(index) => setImages((prev) => prev.filter((_, i) => i !== index))}
               />
             )}
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-3">
               {notice ? (
-                <p role="status" className="min-w-0 flex-1 truncate text-sm text-foreground">
+                <p role="status" className="min-w-0 flex-1 break-words text-sm text-foreground">
                   {notice}
                 </p>
               ) : (
                 <span />
               )}
-              <Button type="submit" size="sm" disabled={busy}>
-                {busy ? (
-                  <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  copy.submit
+              <Button type="submit" size="touch" disabled={busy} className="w-full sm:w-auto">
+                {busy && (
+                  <LoaderCircleIcon
+                    data-icon="inline-start"
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
                 )}
+                {copy.submit}
               </Button>
             </div>
             {error && (
@@ -382,15 +412,35 @@ export default function CommentSection({
         ) : (
           renderNodes(ordered, 0)
         )}
+        <span role="status" className="sr-only">
+          {loadingMore ? copy.loading : ''}
+        </span>
+        {loadFailed !== null && (
+          <p role="alert" className="text-sm text-error">
+            {copy.loadFailed}
+          </p>
+        )}
         {hasNext && (
           <Button
             variant="outline"
             size="sm"
             disabled={loadingMore}
+            aria-busy={loadingMore}
             className="self-start"
-            onClick={() => void loadMore()}
+            onClick={() => (loadFailed !== null ? void retry() : loadMore())}
           >
-            {loadingMore ? '…' : copy.loadMore}
+            {loadingMore && (
+              <LoaderCircleIcon
+                data-icon="inline-start"
+                className="animate-spin"
+                aria-hidden="true"
+              />
+            )}
+            {loadingMore
+              ? copy.loading
+              : loadFailed !== null
+                ? t(locale).common.retry
+                : copy.loadMore}
           </Button>
         )}
       </div>

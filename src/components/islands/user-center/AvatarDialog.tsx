@@ -5,6 +5,7 @@ import { KeyRoundIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -13,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import Avatar from '@/components/islands/Avatar';
 import ConfirmPopover from '@/components/islands/ConfirmPopover';
 import { apiErrorCopy } from '@/lib/feedback';
-import type { Locale } from '@/lib/i18n';
+import { t, type Locale } from '@/lib/i18n';
 
 export interface AvatarDialogCopy {
   avatarTitle: string;
@@ -144,7 +145,10 @@ export default function AvatarDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-dialog-sm gap-5 sm:max-w-dialog-sm">
+      <DialogContent
+        closeLabel={t(locale).shell.close}
+        className="w-dialog-sm gap-5 sm:max-w-dialog-sm"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <KeyRoundIcon className="size-4 text-primary" />
@@ -153,46 +157,48 @@ export default function AvatarDialog({
           <DialogDescription className="sr-only">{copy.avatarTitle}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col items-center gap-4">
-          <Avatar url={display} name={nickname} className="size-28 text-3xl font-semibold" />
-          {preview && <p className="text-xs text-body-muted">{copy.changeAvatar}</p>}
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/png, image/jpeg, image/webp"
-            className="hidden"
-            onChange={pick}
-          />
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
-              <UploadIcon className="size-4" />
-              {copy.changeAvatar}
-            </Button>
-            {avatarUrl && (
-              <ConfirmPopover
-                text={copy.avatarRemoveConfirm}
-                cancelLabel={copy.cancel}
-                confirmLabel={copy.removeAvatar}
-                onConfirm={remove}
-              >
-                <Button variant="ghost" size="sm" disabled={busy}>
-                  <Trash2Icon className="size-4" />
-                  {copy.removeAvatar}
-                </Button>
-              </ConfirmPopover>
+        <DialogBody>
+          <div className="flex flex-col items-center gap-4">
+            <Avatar url={display} name={nickname} className="size-28 text-3xl font-semibold" />
+            {preview && <p className="text-xs text-body-muted">{copy.changeAvatar}</p>}
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/png, image/jpeg, image/webp"
+              className="hidden"
+              onChange={pick}
+            />
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
+                <UploadIcon className="size-4" />
+                {copy.changeAvatar}
+              </Button>
+              {avatarUrl && (
+                <ConfirmPopover
+                  text={copy.avatarRemoveConfirm}
+                  cancelLabel={copy.cancel}
+                  confirmLabel={copy.removeAvatar}
+                  onConfirm={remove}
+                >
+                  <Button variant="ghost" size="sm" disabled={busy}>
+                    <Trash2Icon className="size-4" />
+                    {copy.removeAvatar}
+                  </Button>
+                </ConfirmPopover>
+              )}
+            </div>
+            {errorText && (
+              <p role="alert" className="text-sm text-error">
+                {errorText}
+              </p>
+            )}
+            {pending && (
+              <Button className="w-full" disabled={busy} onClick={() => void upload()}>
+                {copy.save}
+              </Button>
             )}
           </div>
-          {errorText && (
-            <p role="alert" className="text-sm text-error">
-              {errorText}
-            </p>
-          )}
-          {pending && (
-            <Button className="w-full" disabled={busy} onClick={() => void upload()}>
-              {copy.save}
-            </Button>
-          )}
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

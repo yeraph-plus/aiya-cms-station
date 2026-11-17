@@ -18,6 +18,8 @@
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-brand: var(--brand);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--foreground);
   --color-muted: var(--secondary);
@@ -25,6 +27,8 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
   --color-border: var(--border);
   --color-input: var(--border);
   --color-ring: var(--ring);
@@ -65,20 +69,24 @@
   --card: #ffffff;
   --popover: #ffffff;
   --popover-foreground: #303039;
-  --primary: #e94f69;
+  --brand: #e94f69;
+  --primary: #aa3a4d;
   --primary-foreground: #ffffff;
+  --primary-hover: #9c3547;
   --secondary: #f0f0f3;
-  --muted-foreground: #747480;
+  --muted-foreground: #676773;
   --accent: #ffe7ed;
   --destructive: #b30000;
+  --destructive-foreground: #ffffff;
+  --destructive-hover: #a10000;
   --border: #eeeef0;
   --ring: #497eea;
   --radius: 0.375rem;
   /* Sidebar palette aligned to docs/DESIGN.md surface/ink/hairline. */
   --sidebar: #ffffff;
   --sidebar-foreground: #303039;
-  --sidebar-primary: #e94f69;
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: #f0f0f3;
   --sidebar-accent-foreground: #303039;
   --sidebar-border: #eeeef0;
@@ -89,7 +97,7 @@
   --surface: #ffffff;
   --discussion: #eef0f7;
   --hairline: #eeeef0;
-  --body-muted: #747480;
+  --body-muted: #676773;
   --focus-blue: #497eea;
   --error: #b30000;
   /* Engagement accents (like/star/favorite) — the raw + .dark + @theme
@@ -145,27 +153,29 @@
     }
   }
 }
-/* Dark palette: provisional neutral sheet on the prototype's ink hue;
-   refinement follows the (future) dark-mode design spec. The brand
-   primary stays backend-driven in both modes. */
+/* Dark neutral sheets follow the prototype's ink hue. The decorative
+   brand stays backend-driven; functional shades are mode-specific. */
 .dark {
   --background: #16161b;
   --foreground: #e8e8ee;
   --card: #1f1f26;
   --popover: #1f1f26;
   --popover-foreground: #e8e8ee;
-  --primary: #e94f69;
-  --primary-foreground: #ffffff;
+  --primary: #ee7488;
+  --primary-foreground: #000000;
+  --primary-hover: #ef7f92;
   --secondary: #26262e;
   --muted-foreground: #9b9ba7;
   --accent: #33222b;
   --destructive: #ff6b6b;
+  --destructive-foreground: #000000;
+  --destructive-hover: #ff7a7a;
   --border: #2a2a33;
   --ring: #7da2ff;
   --sidebar: #1f1f26;
   --sidebar-foreground: #e8e8ee;
-  --sidebar-primary: #e94f69;
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: #26262e;
   --sidebar-accent-foreground: #e8e8ee;
   --sidebar-border: #2a2a33;

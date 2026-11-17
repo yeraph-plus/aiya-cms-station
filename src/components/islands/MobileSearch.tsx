@@ -2,7 +2,13 @@ import { useState } from 'react';
 
 import { SearchIcon } from 'lucide-react';
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogBody,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import SearchBox from '@/components/islands/SearchBox';
 import { t, type Locale } from '@/lib/i18n';
 import type { SearchScope } from '@/lib/search';
@@ -38,14 +44,20 @@ export default function MobileSearch({ locale, value = '', scope = 'all' }: Mobi
         <SearchIcon size={20} strokeWidth={1.8} />
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="w-dialog-sm gap-4 sm:max-w-dialog-sm">
+        <DialogContent
+          closeLabel={copy.shell.close}
+          aria-describedby={undefined}
+          className="w-dialog-sm gap-4 sm:max-w-dialog-sm"
+        >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-1.5 text-base font-semibold">
               <SearchIcon className="size-4 text-primary" aria-hidden="true" />
               {copy.search.submit}
             </DialogTitle>
           </DialogHeader>
-          <SearchBox locale={locale} value={value} scope={scope} className="block w-full" />
+          <DialogBody>
+            <SearchBox locale={locale} value={value} scope={scope} className="block w-full" />
+          </DialogBody>
         </DialogContent>
       </Dialog>
     </>

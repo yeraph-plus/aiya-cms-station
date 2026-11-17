@@ -1,10 +1,12 @@
 import { useState } from 'react';
 
-import { AwardIcon, CoinsIcon } from 'lucide-react';
+import { AwardIcon, CoinsIcon, LoaderCircleIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import type { CreditEntry, MembershipState } from '@/lib/core/contracts';
-import { toastApiError } from '@/lib/feedback';
+import { appendUnique } from '@/lib/feed-loader';
+import { useFeedLoader } from '@/lib/use-feed-loader';
+import { readCreditEntries } from '@/lib/credit-entries';
 import { t, type Locale } from '@/lib/i18n';
 import { displayDay } from '@/lib/membership';
 
@@ -33,37 +35,18 @@ export default function WalletPanel({
 
   const [ledger, setLedger] = useState<CreditEntry[]>(entries);
   const [more, setMore] = useState(hasMore);
-  const [busy, setBusy] = useState(false);
   const [page, setPage] = useState(1);
 
-  const loadMore = async () => {
-    setBusy(true);
-    try {
-      const next = page + 1;
-      const response = await fetch(`/api/credits/entries/?page=${next}`);
-      const json = (await response.json().catch(() => null)) as {
-        ok?: boolean;
-        entries?: CreditEntry[];
-        pagination?: { hasNext: boolean };
-      } | null;
-      if (json?.ok && json.entries) {
-        const fresh = json.entries;
-        setLedger((current) => [...current, ...fresh]);
-        setPage(next);
-        setMore(Boolean(json.pagination?.hasNext));
-      } else {
-        // A failed page fetch must not read as "the ledger just ended":
-        // keep the button alive so the visitor can retry.
-        setMore(true);
-      }
-    } catch {
-      // Network-level failure: same contract — the button stays alive and
-      // the toast carries the reason.
-      setMore(true);
-      toastApiError(null, locale);
-    } finally {
-      setBusy(false);
-    }
+  const { run, retry, blocked, loading, failed } = useFeedLoader({
+    request: readCreditEntries,
+    commit: (next: number, result) => {
+      setLedger((current) => appendUnique(current, result.entries, (entry) => entry.id));
+      setPage(next);
+      setMore(result.hasNext);
+    },
+  });
+  const loadMore = () => {
+    if (!blocked() && more) void run(page + 1);
   };
 
   return (
@@ -82,7 +65,9 @@ export default function WalletPanel({
                 key={`${entitlement.tierKey}-${entitlement.startsAt}`}
                 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md border border-border p-3 text-sm"
               >
-                <span className="font-medium text-foreground">{entitlement.tierName}</span>
+                <span className="min-w-0 break-words font-medium text-foreground">
+                  {entitlement.tierName}
+                </span>
                 <span className="text-xs text-body-muted">
                   {copy.queueCycles(entitlement.cyclesGranted, entitlement.cyclesTotal)}
                 </span>
@@ -123,11 +108,15 @@ export default function WalletPanel({
                   key={entry.id}
                   className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2.5 text-sm"
                 >
-                  <span className="font-medium text-foreground">{entry.source}</span>
-                  <span className="text-xs text-body-muted">{entry.ref}</span>
+                  <span className="min-w-0 break-words font-medium text-foreground">
+                    {entry.source}
+                  </span>
+                  <span className="min-w-0 break-words text-xs text-body-muted">{entry.ref}</span>
                   <span
                     className={
-                      entry.direction === 'in' ? 'text-sm text-primary' : 'text-sm text-foreground'
+                      entry.direction === 'in'
+                        ? 'text-sm tabular-nums text-primary'
+                        : 'text-sm tabular-nums text-foreground'
                     }
                   >
                     {entry.direction === 'in' ? '+' : '−'}
@@ -138,8 +127,10 @@ export default function WalletPanel({
                       {copy.ledgerRemaining(entry.remaining)}
                     </span>
                   )}
-                  <span className="ml-auto flex gap-2 text-xs text-body-muted">
-                    <span>{displayDay(entry.createdAt, locale, timezone)}</span>
+                  <span className="ml-auto flex flex-wrap gap-x-2 gap-y-1 text-xs text-body-muted">
+                    <time dateTime={entry.createdAt}>
+                      {displayDay(entry.createdAt, locale, timezone)}
+                    </time>
                     <span>
                       {entry.expiresAt
                         ? copy.ledgerExpires(displayDay(entry.expiresAt, locale, timezone))
@@ -149,16 +140,27 @@ export default function WalletPanel({
                 </li>
               ))}
             </ul>
-            {more && (
+            {failed !== null && (
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <p role="alert" className="text-sm text-error">
+                  {copy.ledgerLoadFailed}
+                </p>
+                <Button variant="outline" size="sm" onClick={() => void retry()}>
+                  {dict.common.retry}
+                </Button>
+              </div>
+            )}
+            {more && failed === null && (
               <div className="mt-4">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={busy}
+                  disabled={loading}
                   onClick={() => void loadMore()}
                 >
-                  {busy ? copy.ledgerLoading : copy.ledgerMore}
+                  {loading && <LoaderCircleIcon className="animate-spin" aria-hidden="true" />}
+                  {copy.ledgerMore}
                 </Button>
               </div>
             )}

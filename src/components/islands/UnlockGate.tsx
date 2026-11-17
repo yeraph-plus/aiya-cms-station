@@ -3,6 +3,14 @@ import { useState } from 'react';
 import { KeyRoundIcon, LoaderCircleIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyContent,
+  EmptyMedia,
+} from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { apiErrorCopy } from '@/lib/feedback';
 import type { Locale } from '@/lib/i18n';
@@ -67,12 +75,19 @@ export default function UnlockGate({ postId, locale, labels, onUnlocked }: Unloc
   };
 
   return (
-    <div className="rounded-lg border border-dashed border-border bg-surface px-6 py-8">
-      <div className="mx-auto flex max-w-sm flex-col items-center gap-3 text-center">
-        <KeyRoundIcon className="size-6 text-body-muted" aria-hidden="true" />
-        <p className="font-medium text-foreground">{labels.title}</p>
-        <p className="text-sm text-body-muted">{labels.description}</p>
-        <form onSubmit={(event) => void unlock(event)} className="flex w-full gap-2">
+    <Empty className="border border-dashed border-border bg-surface">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <KeyRoundIcon aria-hidden="true" />
+        </EmptyMedia>
+        <EmptyTitle>{labels.title}</EmptyTitle>
+        <EmptyDescription>{labels.description}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <form
+          onSubmit={(event) => void unlock(event)}
+          className="flex w-full flex-col gap-2 sm:flex-row"
+        >
           <Input
             type="password"
             value={password}
@@ -82,12 +97,15 @@ export default function UnlockGate({ postId, locale, labels, onUnlocked }: Unloc
             maxLength={255}
             required
           />
-          <Button type="submit" size="sm" disabled={busy || password === ''}>
-            {busy ? (
-              <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              labels.submit
+          <Button type="submit" size="touch" disabled={busy || password === ''}>
+            {busy && (
+              <LoaderCircleIcon
+                data-icon="inline-start"
+                className="animate-spin"
+                aria-hidden="true"
+              />
             )}
+            {labels.submit}
           </Button>
         </form>
         {failed && (
@@ -95,7 +113,7 @@ export default function UnlockGate({ postId, locale, labels, onUnlocked }: Unloc
             {failed}
           </p>
         )}
-      </div>
-    </div>
+      </EmptyContent>
+    </Empty>
   );
 }

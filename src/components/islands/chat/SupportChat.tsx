@@ -185,10 +185,11 @@ export default function SupportChat({ user, locale, timezone }: Props) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
+        closeLabel={t(locale).shell.close}
         aria-describedby={undefined}
         className="flex h-[min(600px,80svh)] w-[min(92vw,var(--container-dialog-sm))] flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
       >
-        <DialogHeader className="border-b border-border px-4 py-3">
+        <DialogHeader className="min-h-14 justify-center border-b border-border px-4 py-3 pr-16">
           <DialogTitle className="text-base font-semibold">{copy.title}</DialogTitle>
         </DialogHeader>
 

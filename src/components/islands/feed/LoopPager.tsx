@@ -24,6 +24,7 @@ export function LoopPager({
   query,
   copy,
   onGoto,
+  label,
 }: {
   pagination: PageMeta;
   page: number;
@@ -31,6 +32,7 @@ export function LoopPager({
   query: Record<string, string>;
   copy: Dictionary;
   onGoto: (page: number) => void;
+  label?: string;
 }) {
   if (pagination.totalPages <= 1) return null;
   /** One end cap: a link while the step exists, a dimmed stand-in otherwise
@@ -54,6 +56,7 @@ export function LoopPager({
       <PaginationLink
         href={hrefForPage(route, query, target)}
         rel={rel}
+        aria-label={label}
         size="default"
         className="h-8 px-2.5 text-xs"
         onClick={(event) => {
@@ -70,7 +73,7 @@ export function LoopPager({
     );
   };
   return (
-    <PaginationRoot className="mt-8 text-xs" aria-label={copy.common.pagination}>
+    <PaginationRoot className="mt-8 text-xs" aria-label={label ?? copy.common.pagination}>
       <PaginationContent>
         <PaginationItem>
           {cap(

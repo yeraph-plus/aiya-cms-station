@@ -160,7 +160,7 @@ export default function ResetPasswordPanel({ login, resetKey, locale, copy }: Pr
         </p>
         <a
           href="/"
-          className="mt-4 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
+          className="mt-4 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
         >
           {t(locale).common.backHome}
         </a>
@@ -175,7 +175,7 @@ export default function ResetPasswordPanel({ login, resetKey, locale, copy }: Pr
         </p>
         <a
           href="/reset-password/"
-          className="mt-4 inline-block text-sm text-primary underline underline-offset-4 hover:opacity-90"
+          className="mt-4 inline-block text-sm text-primary underline underline-offset-4 hover:text-primary-hover"
         >
           {copy.sendResetLink}
         </a>

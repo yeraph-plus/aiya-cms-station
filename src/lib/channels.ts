@@ -18,6 +18,26 @@ export interface ChannelGroup {
   rows: ChannelPost[];
 }
 
+export interface ChannelOption {
+  id: number;
+  title: string;
+}
+
+/** Keep sources discovered in this page session even when a search returns
+ * no rows. A filtered result is not a replacement source catalog. */
+export function mergeChannelOptions(
+  previous: readonly ChannelOption[],
+  groups: readonly ChannelGroup[],
+): ChannelOption[] {
+  const seen = new Map(previous.map((channel) => [channel.id, channel.title]));
+  for (const group of groups) {
+    for (const row of group.rows) {
+      if (row.channel.title !== '') seen.set(row.channel.id, row.channel.title);
+    }
+  }
+  return [...seen].map(([id, title]) => ({ id, title }));
+}
+
 /** The feed groups CONSECUTIVE rows only — a repeated mediaGroupId after a
     gap starts a new album. */
 export function groupChannelRows(rows: readonly ChannelPost[]): ChannelGroup[] {

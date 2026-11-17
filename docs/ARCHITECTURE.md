@@ -91,6 +91,28 @@ part-button`），剪贴板零件由正文零件的 effect 绑定复制按钮；
   （左正文、右侧栏作者卡/附件/相关文章），`PageDetail` 全宽；零件全部拆进
   `detail/` 内的头部、正文、下载、侧栏与评论模块，`parts.tsx` 只转出公共入口；壳负责组装，hydration 边界只在壳上。列表展示拆为卡片、筛选控件与页码组件，`PostLoop` 持有请求与导航状态。SSR 页只做取数 +
   SEO 头，`loadPage` 把 /site 载荷传进取数闭包。
+- **列表读取协调**：`lib/feed-loader.ts` 承担单请求串行、最新替换优先、失败操作
+  快照与暂停自动追加；`lib/use-feed-loader.ts` 接 React 生命周期。`PostLoop`、
+  `ChannelFeed`、`CommunityFeed` 与评论加载共用协调器，具体查询、提交数据与 URL 仍归各岛。
+  `lib/community-feed.ts` 验证社区同源投影与请求页，不二次解码展示文本；社区岛
+  分开保存最新输入与已提交筛选，防抖暂停追加，成功才推进游标，追加按 ID 去重。
+- **社区回复读取**：`lib/community-replies.ts` 为每个主题包装同一协调器，保存
+  已提交页与失败页，首读失败不标成已加载；追加按 ID 去重，以函数更新保留
+  并发的本地回复写入 / 删除。`CommunityFeed` 持有主题级读取器、展开态与草稿，
+  收起不销毁缓存，卸载取消迟到提交。
+- **社区 / 频道媒体**：共享 `islands/MediaGallery.tsx` 的原生按钮、隐藏媒体
+  揭示门与位置命名；几何只读 `lib/channels` 的配方，调用岛仍持有完整相册与
+  灯箱状态。三图首格的跨行落在按钮网格项，单图保持原比例。
+- **通知与积分读取**：`lib/notifications` 验证同源响应但保留已解码文本，
+  `lib/credit-entries` 验证账本页与游标；通知列表 / 气泡及账本追加复用
+  `use-feed-loader`，各岛仅在成功提交时推进页码，按后端 ID 去重。
+  通知气泡的后台预读与主动打开共用串行读取，关闭取消迟到提交；只有主动
+  展示成功才写已读水位，水位只能前进。`FeedRow` 的 full 模式用于完整列表。
+  钱包气泡自身用序号丢弃旧信息读取，签到同步防重，成功余额不被旧读取覆盖。
+- **列表条件与区块语义**：`PostLoop` 在折叠面板外投影具名可移除条件，仍由
+  同一读取协调器提交；标签名由现有词表解析，未知 slug 按普通文本回退。
+  自带区块标题时向 `FeedCard` 传三级标题，并给「查看全部」与 `LoopPager`
+  传区块名称；无区块标题的列表保留二级内容标题。
 - **恒 hero 头部**：后端 PostPresenter 的 featured 解析链保证该字段恒有值
   （文章特色图 → 站点兜底封面，同走裁剪管线）。ArticleHeader 单一 hero 结构
   （行 1 作者/日期/计数、行 2 标题+徽章+操作栏）；喜欢/收藏/评分均为实底
@@ -131,6 +153,10 @@ part-button`），剪贴板零件由正文零件的 effect 绑定复制按钮；
   底座，peer React ≥19），已装、当前零消费方。后续迭代引入带行为的交互
   原语时经它取 headless 行为、ui/ 零件出样式包装（radix-ui 与它是同位的
   两个运行时）；消费面与 radix-ui 相同——ui/ 与 islands/，壳层不导入。
+- **模态正文边界**：`ui/dialog` 提供有高度上限的外壳、固定标题 / 关闭区和
+  `DialogBody` 滚动区。表单 / 方案消费者只把正文放入 Body；客服保持自己的
+  消息滚动区与发送区。外层用 overflow:clip 阻止焦点自动滚动外壳，保持关闭
+  入口可达；关闭命名由调用方传当前 locale 的 `shell.close`。
 - **装/卸依赖后必须重启 dev**（Vite 依赖预打包换 hash，不重启岛水合会静默
   504）。重启后仍失效（岛水合静默死亡、`/node_modules/.vite/deps/*` 全
   404）时，删 `node_modules/.vite` 再重启——预打包缓存与模块图不一致是排障
@@ -140,6 +166,10 @@ part-button`），剪贴板零件由正文零件的 effect 绑定复制按钮；
   岛内才用 lucide-react。
 - **动画**：`tw-animate-css`；动效令牌 `--duration-fast/base/slow` +
   `--ease-standard`，`prefers-reduced-motion` 全局豁免（tokens.css）。
+- **品牌派生**：`lib/theme.ts` 只接受六位不透明 RGB，保留装饰用 `--brand`，
+  按 DESIGN 的表面清单为明 / 暗分别派生功能色、实底前景与不透明悬停色。
+  AppShell 的双 `:root` 规则覆盖静态默认令牌，`.dark` 规则随既有模式控制器
+  切换；`tests/theme.test.ts` 独立验证对比度及清单 / 默认值同步。
 - **空态/错误卡片**：`PageState.astro`（shadcn Empty 卡片样式），占位图来自
   后台 `defaults.emptyImage`；500 与 503 门禁是刻意零依赖的内联独立页。
 

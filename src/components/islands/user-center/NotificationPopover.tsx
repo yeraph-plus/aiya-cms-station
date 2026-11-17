@@ -9,6 +9,9 @@ import Spinner from '@/components/islands/Spinner';
 import { notificationTime } from '@/lib/format';
 import { sanitizeNotificationHtml } from '@/lib/content';
 import { fetchFeed, markSeen, SEEN_KEY, type NotificationFeedItem } from '@/lib/notifications';
+import { useFeedLoader } from '@/lib/use-feed-loader';
+import { t, type Locale } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import type { UserCenterCopy } from './types';
 
 /** The full-feed page this bubble links into (0.96.0). */
@@ -22,19 +25,42 @@ export const NOTIFICATIONS_PAGE_PATH = '/notifications/';
  */
 export function NotificationPopover({
   copy,
+  locale,
   localeTag,
   timezone,
 }: {
   copy: UserCenterCopy;
+  locale: Locale;
   localeTag: string;
   /** Site calendar timezone (from /site); dates render in it. */
   timezone?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationFeedItem[]>([]);
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [unread, setUnread] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
+  const { run, retry, cancel, loading, failed } = useFeedLoader({
+    request: async (visible: boolean) => {
+      const feed = await fetchFeed();
+      if (!feed) throw new Error('Notifications unavailable');
+      return { visible, items: feed.items };
+    },
+    commit: (_visible, result) => {
+      setItems(result.items);
+      if (result.visible) {
+        markSeen(result.items);
+        setUnread(false);
+      } else {
+        let seen = '';
+        try {
+          seen = localStorage.getItem(SEEN_KEY) ?? '';
+        } catch {
+          /* storage unavailable */
+        }
+        setUnread(result.items.some((item) => item.createdAt > seen));
+      }
+    },
+  });
 
   // Background unread check; the result also primes the panel content. The
   // island mounts once per shell (desktop + mobile) and the shell CSS hides
@@ -42,39 +68,16 @@ export function NotificationPopover({
   // popover always refreshes, so a viewport cross-over self-heals.
   useEffect(() => {
     if (rootRef.current && rootRef.current.getClientRects().length === 0) return;
-    void (async () => {
-      const feed = await fetchFeed();
-      if (feed?.ok) {
-        const list = feed.items ?? [];
-        setItems(list);
-        let seen = '';
-        try {
-          seen = localStorage.getItem(SEEN_KEY) ?? '';
-        } catch {
-          /* storage unavailable (private mode) — everything reads unread */
-        }
-        setUnread(list.some((item) => item.createdAt > seen));
-      }
-      // failures stay silent here: the dot simply never lights up
-    })();
+    void run(false);
   }, []);
 
   const handleOpen = (next: boolean) => {
     setOpen(next);
-    if (!next) return;
-    setState('loading');
-    void (async () => {
-      const feed = await fetchFeed();
-      if (feed?.ok) {
-        const list = feed.items ?? [];
-        setItems(list);
-        setState('ready');
-        markSeen(list);
-        setUnread(false);
-      } else {
-        setState('error');
-      }
-    })();
+    if (!next) {
+      cancel();
+      return;
+    }
+    void run(true);
   };
 
   return (
@@ -113,31 +116,32 @@ export function NotificationPopover({
             </a>
           </div>
           <div className="max-h-80 overflow-y-auto">
-            {state === 'error' && (
-              <p className="px-4 py-8 text-center text-sm text-body-muted">
-                {copy.notificationsError}
-              </p>
+            {failed !== null && (
+              <div className="flex flex-col items-center gap-3 px-4 py-8">
+                <p role="alert" className="text-sm text-error">
+                  {copy.notificationsError}
+                </p>
+                <Button variant="outline" size="sm" onClick={() => void retry()}>
+                  {t(locale).common.retry}
+                </Button>
+              </div>
             )}
-            {state === 'loading' && (
-              <p className="px-4 py-8 text-center text-sm text-body-muted">
+            {loading && (
+              <div className="px-4 py-8 text-center">
                 <Spinner label={copy.notificationsLoading} />
-              </p>
+              </div>
             )}
-            {state === 'ready' && items.length === 0 && (
+            {!loading && failed === null && items.length === 0 && (
               <p className="px-4 py-8 text-center text-sm text-body-muted">
                 {copy.notificationsEmpty}
               </p>
             )}
-            {state === 'ready' &&
+            {!loading &&
+              failed === null &&
               items
                 .slice(0, 20)
-                .map((item, index) => (
-                  <FeedRow
-                    key={item.createdAt + String(index)}
-                    item={item}
-                    localeTag={localeTag}
-                    timezone={timezone}
-                  />
+                .map((item) => (
+                  <FeedRow key={item.id} item={item} localeTag={localeTag} timezone={timezone} />
                 ))}
           </div>
         </PopoverContent>
@@ -155,17 +159,22 @@ export function FeedRow({
   item,
   localeTag,
   timezone,
+  full = false,
 }: {
   item: NotificationFeedItem;
   localeTag: string;
   timezone?: string;
+  full?: boolean;
 }) {
   const created = item.createdAt ? new Date(item.createdAt) : null;
   const valid = created !== null && !Number.isNaN(created.getTime());
   return (
     <article className="border-b border-border px-4 py-3 last:border-b-0">
       <p
-        className="truncate text-sm font-medium [&_a]:text-foreground [&_a]:transition-colors hover:[&_a]:text-primary"
+        className={cn(
+          'text-sm font-medium [&_a]:text-foreground [&_a]:transition-colors hover:[&_a]:text-primary',
+          full ? 'break-words' : 'truncate',
+        )}
         dangerouslySetInnerHTML={{ __html: sanitizeNotificationHtml(item.title) }}
       />
       {valid && (
@@ -176,7 +185,15 @@ export function FeedRow({
           {notificationTime(item.createdAt, localeTag, timezone)}
         </time>
       )}
-      <p className="mt-1 line-clamp-2 text-xs leading-5 text-body-muted">{item.body}</p>
+      <p
+        className={cn(
+          'mt-1 break-words text-xs leading-5 text-body-muted',
+          !full && 'line-clamp-2',
+          full && 'whitespace-pre-line',
+        )}
+      >
+        {item.body}
+      </p>
     </article>
   );
 }

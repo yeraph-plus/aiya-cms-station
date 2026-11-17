@@ -53,7 +53,13 @@ const seed = searchSeed(Astro.url.pathname, Astro.url.searchParams.get('type') ?
     </a>
     <div class="flex shrink-0 items-center">
       <MobileSearch client:load locale={locale} value={seed.keyword} scope={seed.scope} />
-      <NotificationPopover client:load copy={authCopy} localeTag={localeTag} timezone={timezone} />
+      <NotificationPopover
+        client:load
+        locale={locale}
+        copy={authCopy}
+        localeTag={localeTag}
+        timezone={timezone}
+      />
       {/* No support-chat button here by contract: the avatar dropdown's
           联系客服 entry (aiya:open-chat bridge) opens the one triggerless
           dialog AppShell mounts for signed-in visitors. The signed-in user

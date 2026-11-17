@@ -23,6 +23,17 @@
 
 ## 2. 现役刻度与令牌（唯一出处）
 
+- **品牌与功能色**：后端六位不透明 RGB 进入 `--brand`，只用于进度条等装饰；
+  `--primary` 是分别为明 / 暗表面派生的功能色，供文字链接、选中态和实底动作
+  共用。功能色在已登记的 background / surface / popover / secondary / accent /
+  discussion 及其功能色轻染底（5% / 10%）上，普通文字对比度至少 4.5:1；实底前景
+  `--primary-foreground` 按 WCAG sRGB 相对亮度选择黑或白，同样至少 4.5:1。
+  已达标的原色保留，不达标时只向该模式的深 / 浅端点混合到达标；计算与
+  表面清单在 `lib/theme.ts`，测试与 tokens.css 的表面声明逐项核对。
+  悬停实底走不透明 `--primary-hover`，不以整体 opacity 或背景透明度代替，
+  保证前景不因底图 / 表面透出而失去对比度。危险实底同理使用独立前景 / 悬停
+  令牌。默认次要文字在登记的不透明表面上也须达到文字对比度目标；禁用态和
+  装饰色不冒充可操作文字。图片叠字另由既有遮罩保障，不纳入纯色计算结论。
 - **圆角刻度**：`--radius: 6px` 系（`rounded-md` / `rounded-lg`）；
   `rounded-full` 仅限 chip、头像、圆形按钮；**`rounded-xl` 禁止逸出
   `src/components/ui/`**（shadcn 出厂 12px 在刻度外）。图上元素（广告角标底、
@@ -30,6 +41,15 @@
 - **阴影三档**：`shadow-none` 静止面（卡片默认）/ `shadow-sm` 悬浮面（下拉、
   气泡、悬停卡片）/ `shadow-md` 浮出层（toast、返回顶部、灯箱）。新增阴影
   必须能报出档位。
+- **任务控件档位**：Button 的紧凑档 `sm`、普通档 `default` 沿用现有桌面刻度；
+  明确触控档 `touch` 高度 44px、最小宽度 44px，`icon-touch` 为 44px 方盒，
+  图标继续沿用控件内部刻度。扩大真实布局盒，不用可重叠的透明伪元素扩命中区。
+  文字链接与密集表格保留独立语义，不能靠全局放大每个 Button 改写布局。
+  原生评分单选在粗指针设备上采用相同最小盒，键盘焦点与视觉星标仍分别表达。
+- **模态配方**：Dialog / AlertDialog 使用浮出层阴影 `shadow-md` 与弹出层
+  动效 `duration-base`；高度上限 85svh。Dialog 标题和关闭区不随正文滚动，
+  正文经 `DialogBody` 独立滚动；关闭钮使用触控方盒。标题为关闭钮预留行内末端
+  空间，长说明允许换行。客服保持自有的消息滚动区与固定发送区。
 - **卡片配方**：`rounded-lg border border-transparent bg-surface` + 内容内距
   `p-4`（紧凑 `p-3`，列表行 `p-4 sm:p-5`）；静止面**不留可见描边**，靠
   「白纸浮在灰底 + 6px 圆角 + 间距」分隔（纸面配方）；
@@ -40,6 +60,9 @@
   边框透明但保留 1px 盒），所以去线不会引起任何布局位移。
 - **卡片标题悬停**：标题色一律转向**站点主题色**（`group-hover:text-primary`），
   与全站链接同源；不用灰度代替主题色。
+- **信息流标题区**：卡片视图的两行标题保留区从顶部对齐，短标题与长标题
+  共用起点；列表行的分类前缀最多占文字列三分之一，余量留给标题。
+  标题 / 摘要预留行数、媒体比例、内容列数与卡片间距保持各自既有配方。
 - **卡片媒体**：卡片视图 `aspect-[16/10]`（杂志比例），列表行缩略图
   `aspect-video`；媒体悬停缩放 `group-hover:scale-[1.04]` 且必须包在
   `overflow-hidden` 盒内，缩放不得侵入文字列。
@@ -93,6 +116,8 @@
   禁止，一律走命名容器。存量豁免（一次性宽度，不升容器令牌）：
   SearchBox `20rem`、SmiliesPicker `24rem`、SupportChat `85%`、
   ConfirmPopover `220px`。
+  会员方案比较使用标准 `max-w-4xl` 宽档，是紧凑表单容器的明确例外；不新增
+  自定义宽度令牌。
 - **动效**：`--transition-duration-fast/base/slow`（120/200/300ms 语义：
   微交互 / 弹出层 / 页面级；Tailwind v4 duration 命名空间，生成
   `duration-fast/base/slow` 工具类，壳层 CSS 以 `var(--transition-duration-*)`
@@ -123,7 +148,7 @@
 
 ## 3. 防回潮守卫
 
-`tests/style-guard.test.ts` 十六条 vitest 常驻执法，是本契约的可执行形态：
+`tests/style-guard.test.ts` 的 vitest 守卫常驻执法，是本契约的可执行形态：
 rounded-xl 限 ui/、禁 `min-[1440px]`、vh 上限禁用（一律 svh）、命名容器
 强制、islands 遮罩字面量清零、互动语义色强制（出厂红/黄/橙调色板类禁入
 手写层）、字号阶梯强制（任意 `text-[…px]` 禁入手写层）、hex 白名单
@@ -136,6 +161,11 @@ props/termIconMap）、裸输入 label 钉扎、组件层字面时长禁止（�
 `Station Sans SC`，TC/JP 族紧随其后，简/繁/日系统面与 `:lang()` 区域
 重排必须在场）、正文节奏单一声明（正文与模板
 零件同走 `--prose-gap-block`）、正文容器配方唯一（`prose-content` 只在
-`lib/prose.ts` 组装）。
+`lib/prose.ts` 组装）、模态高度 / 阴影 / 动效、当前消费者的本地化关闭与正文
+滚动区（客服使用自有消息区）。
+
+`tests/theme.test.ts` 使用独立 WCAG 计算校验品牌派生色、悬停与实底前景、
+已登记表面及轻染底；同时核对表面清单、静态默认色和动态派生值，拒绝非六位
+RGB 与样式注入。纯色计算不替代图片叠字和真实页面的浏览器验收。
 
 **新增系统性约定时优先落成守卫用例，而不是口头规范。**

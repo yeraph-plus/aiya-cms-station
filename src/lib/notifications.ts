@@ -6,7 +6,10 @@
  * notification contract. No server imports: both islands import this.
  */
 
+import { notificationSchema } from './core/contracts';
+
 export interface NotificationFeedItem {
+  id: number;
   /** Notification HTML: the escaped message wrapped in the backend's soft
       reference anchor (data-aiya-ref, zero-routing) when the target
       resolves — render through `sanitizeNotificationHtml`, never as text. */
@@ -23,9 +26,9 @@ export interface NotificationPagination {
 }
 
 export interface NotificationFeed {
-  ok?: boolean;
-  items?: NotificationFeedItem[];
-  pagination?: NotificationPagination;
+  ok: true;
+  items: NotificationFeedItem[];
+  pagination: NotificationPagination;
 }
 
 /** Read state is client-owned per the notification contract: the newest
@@ -38,7 +41,8 @@ export function markSeen(items: NotificationFeedItem[]): void {
   const max = newest(items);
   if (max !== '') {
     try {
-      localStorage.setItem(SEEN_KEY, max);
+      const previous = localStorage.getItem(SEEN_KEY) ?? '';
+      if (max > previous) localStorage.setItem(SEEN_KEY, max);
     } catch {
       /* storage unavailable: the dot just stays */
     }
@@ -48,14 +52,29 @@ export function markSeen(items: NotificationFeedItem[]): void {
 export const newest = (items: NotificationFeedItem[]): string =>
   items.reduce<string>((max, item) => (item.createdAt > max ? item.createdAt : max), '');
 
-export async function fetchFeed(page = 1, perPage?: number): Promise<NotificationFeed | null> {
+export async function fetchFeed(
+  page = 1,
+  perPage?: number,
+  request: typeof fetch = fetch,
+): Promise<NotificationFeed | null> {
   try {
     const params = new URLSearchParams();
     if (page > 1) params.set('page', String(page));
     if (perPage) params.set('perPage', String(perPage));
     const query = params.toString();
-    const response = await fetch(`/api/notifications/${query ? `?${query}` : ''}`);
-    return (await response.json().catch(() => null)) as NotificationFeed | null;
+    const response = await request(`/api/notifications/${query ? `?${query}` : ''}`);
+    const json = (await response.json().catch(() => null)) as NotificationFeed | null;
+    if (
+      !response.ok ||
+      json?.ok !== true ||
+      !notificationSchema.array().safeParse(json.items).success ||
+      typeof json.pagination?.hasNext !== 'boolean' ||
+      json.pagination.page !== page ||
+      !Number.isInteger(json.pagination.totalPages)
+    )
+      return null;
+    // Validate without decoding the proxy's display text a second time.
+    return json;
   } catch {
     return null;
   }

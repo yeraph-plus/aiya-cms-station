@@ -64,6 +64,32 @@ const HEX_ALLOWLIST = new Set([
 const COLOR_LITERAL_ALLOWLIST = new Set(['src/components/islands/user-center/RichEditor.tsx']);
 
 describe('style guard', () => {
+  it('modal consumers keep localized closes and a bounded scroll region', () => {
+    const dialogs = readFileSync(join(ROOT, 'src/components/ui/dialog.tsx'), 'utf-8');
+    const alerts = readFileSync(join(ROOT, 'src/components/ui/alert-dialog.tsx'), 'utf-8');
+    for (const source of [dialogs, alerts]) {
+      expect(source).toContain('max-h-[85svh]');
+      expect(source).toContain('shadow-md duration-base');
+      expect(source).not.toMatch(/shadow-lg|duration-200/);
+    }
+    expect(dialogs).toContain('size="icon-touch"');
+    // overflow:hidden is still a scroll container: focus can scroll the
+    // outer shell and hide its stationary title/close on a short viewport.
+    expect(dialogs).toContain('overflow-clip rounded-lg');
+    const consumers = [...scan(['src/components/islands'], ['.tsx'])].filter(([, text]) =>
+      /<DialogContent[\s>]/.test(text),
+    );
+    expect(consumers.length).toBeGreaterThan(0);
+    for (const [file, source] of consumers) {
+      expect(source, file).toMatch(/closeLabel=\{(?:t\(locale\)|copy)\.shell\.close\}/);
+      // Chat has its own flex message scroller and a fixed composer.
+      if (file.endsWith('/chat/SupportChat.tsx')) {
+        expect(source).toContain('min-h-0 flex-1 overflow-y-auto');
+      } else {
+        expect(source, file).toContain('<DialogBody');
+      }
+    }
+  });
   it('rounded-xl stays inside ui/ (the 6px scale rule, HISTORY.md §二#6#24)', () => {
     const files = new Map(
       [...scan(SRC, TS_ASTRO)].filter(([f]) => !f.startsWith('src/components/ui/')),

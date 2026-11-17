@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { SearchIcon } from 'lucide-react';
 
@@ -6,8 +6,12 @@ import Lightbox from 'yet-another-react-lightbox';
 
 import { lightboxChrome, lightboxPlugins } from '@/lib/lightbox';
 
+import MediaGallery from '@/components/islands/MediaGallery';
 import EmptyNote from '@/components/islands/EmptyNote';
 import Spinner from '@/components/islands/Spinner';
+import { Button } from '@/components/ui/button';
+import { appendUnique } from '@/lib/feed-loader';
+import { useFeedLoader } from '@/lib/use-feed-loader';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -19,8 +23,7 @@ import {
 import {
   channelGroupTexts,
   estimateChannelCardHeight,
-  mediaGridClass,
-  mediaGridLayout,
+  mergeChannelOptions,
   packColumns,
   resolveChannelBlocks,
   type ChannelGroup,
@@ -32,6 +35,9 @@ import type { Pagination } from '@/lib/core/contracts';
 import { displayDate } from '@/lib/format';
 import { t, type Locale } from '@/lib/i18n';
 import { useInfiniteScroll } from '@/lib/use-infinite-scroll';
+
+type ChannelFilter = { channelId: string; search: string };
+type ChannelIntent = ChannelFilter & { mode: 'replace' | 'append'; page: number };
 
 type PageMeta = Pick<Pagination, 'page' | 'totalPages' | 'hasNext' | 'hasPrevious'>;
 
@@ -147,86 +153,6 @@ function ChannelText({
   );
 }
 
-/** The card's dedicated image area: the group's merged album media in the
- *  shared count-aware grid (lib/channels mediaGridLayout — the community feed
- *  renders from the same geometry). One image rides its own ratio so long
- *  screenshots show whole; 2/3/4 split the half-width board; 5+ is the
- *  nine-cell 九宫格, and a longer album collapses into the ninth tile's +N
- *  cover (every image still rides the lightbox). Clicking opens the shared
- *  lightbox at that index. Sensitive (NSFW-channel) media renders blurred
- *  behind a full-cover reveal button — the blurred images ignore the pointer
- *  so the lightbox stays unreachable until revealed. */
-function MediaGrid({
-  media,
-  sensitive,
-  revealLabel,
-  onOpen,
-  onReveal,
-}: {
-  media: ChannelPostMedia[];
-  sensitive: boolean;
-  revealLabel: string;
-  onOpen: (index: number) => void;
-  onReveal: () => void;
-}) {
-  const { shown, leadSpan } = mediaGridLayout(media.length);
-  const overflow = media.length - shown;
-  return (
-    <div
-      className={`relative mt-3 grid gap-0.5 overflow-hidden rounded-lg border border-border ${mediaGridClass(media.length)}`}
-    >
-      {media.slice(0, shown).map((item, index) => {
-        const layout =
-          shown === 1
-            ? 'block h-auto w-full'
-            : `block h-full w-full object-cover${leadSpan && index === 0 ? ' row-span-2' : ''}`;
-        const tile = (
-          <img
-            src={item.url}
-            width={item.width}
-            height={item.height}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            onClick={() => onOpen(index)}
-            className={`${sensitive ? 'pointer-events-none blur-2xl ' : 'cursor-zoom-in '}${layout}`}
-          />
-        );
-        return (
-          <Fragment key={item.url + index}>
-            {overflow > 0 && index === shown - 1 ? (
-              <div className="relative">
-                {tile}
-                {/* The board shows nine tiles; the tail rides the lightbox only. */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 flex items-center justify-center bg-scrim-modal text-base font-medium text-white"
-                >
-                  +{overflow}
-                </span>
-              </div>
-            ) : (
-              tile
-            )}
-          </Fragment>
-        );
-      })}
-      {sensitive && (
-        <button
-          type="button"
-          onClick={onReveal}
-          aria-label={revealLabel}
-          className="absolute inset-0 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-focus-blue"
-        >
-          <span className="rounded-full border border-border bg-canvas/90 px-3 py-1 text-xs text-foreground">
-            {revealLabel}
-          </span>
-        </button>
-      )}
-    </div>
-  );
-}
-
 /** Column count mirrors the shell's Tailwind breakpoints exactly (sm
  *  40rem / lg 64rem) so the JS split and the CSS scale can never drift —
  *  rem units keep user font-size scaling in lockstep. Null until measured:
@@ -279,21 +205,21 @@ export function ChannelCard({
   const sensitive = head.channel.nsfw && !showNsfw;
   return (
     <article className="flex flex-col rounded-lg border border-border bg-surface p-4">
-      <header className="mb-2 flex items-center justify-between gap-3 text-sm text-body-muted">
+      <header className="mb-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-sm text-body-muted">
         {head.channel.title !== '' ? (
           <a
             href={head.tgLink}
             target="_blank"
             rel="noreferrer"
             title={copy.viewOnTelegram}
-            className="min-w-0 truncate font-bold text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-focus-blue"
+            className="min-w-0 flex-1 break-words font-medium text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-focus-blue"
           >
             {head.channel.title}
           </a>
         ) : (
           <span />
         )}
-        <time dateTime={head.postedAt} className="shrink-0">
+        <time dateTime={head.postedAt} className="shrink-0 text-xs">
           {displayDate(head.postedAt, locale, timezone)}
         </time>
       </header>
@@ -306,9 +232,11 @@ export function ChannelCard({
           </div>
         ))}
         {media.length > 0 && (
-          <MediaGrid
-            media={media}
-            sensitive={sensitive && !revealed}
+          <MediaGallery
+            images={media}
+            locale={locale}
+            className="mt-3"
+            concealed={sensitive && !revealed}
             revealLabel={copy.revealSensitive}
             onOpen={(index) => onOpen(media, index)}
             onReveal={() => setRevealed(true)}
@@ -340,89 +268,80 @@ export default function ChannelFeed({
 }: Props) {
   const copy = t(locale).channels;
   const [groups, setGroups] = useState(initialGroups);
+  const [channels, setChannels] = useState(() => mergeChannelOptions([], initialGroups));
   const [pagination, setPagination] = useState(initialPagination);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
   /** Filter toolbar state: Select value ('all' or the channel id string)
    *  plus the input text and its debounced effective keyword. */
   const [channelValue, setChannelValue] = useState('all');
   const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
   const searchTimer = useRef<number | null>(null);
-  /** Single-flight slot plus a sequence guard shared by the filter fetch
-   *  and the auto-append: a late stale response must never write into
-   *  newer feed state. */
-  const busyRef = useRef(false);
-  const seqRef = useRef(0);
+  // Appends always use the successfully displayed filter, never a failed
+  // or still-debouncing toolbar value.
+  const committedRef = useRef<ChannelFilter>({ channelId: '', search: '' });
+  const desiredRef = useRef<ChannelFilter>({ channelId: '', search: '' });
   const paginationRef = useRef(pagination);
-  paginationRef.current = pagination;
-  /** Latest rendered filter context for the append path (a ref stays
-   *  current across the callbacks' closures). */
-  const filterRef = useRef({ channelId: '', search: '' });
-  filterRef.current = { channelId: channelValue === 'all' ? '' : channelValue, search };
-  /** Queue slot: a filter click landing while another fetch runs wins the
-   *  slot afterwards — the newest filter context is authoritative. */
-  const queuedRef = useRef<{ channelId: string; search: string } | null>(null);
-
-  /** Filter/search fetch: one fresh page-1 replace of the wall. */
-  const fetchFeed = useCallback(async (nextChannel: string, nextSearch: string) => {
-    if (busyRef.current) {
-      queuedRef.current = { channelId: nextChannel, search: nextSearch };
-      return;
-    }
-    busyRef.current = true;
-    const seq = ++seqRef.current;
-    setLoading(true);
-    setFailed(false);
-    try {
-      const params = new URLSearchParams();
-      if (nextChannel !== '') params.set('channelId', nextChannel);
-      if (nextSearch !== '') params.set('search', nextSearch);
-      const response = await fetch(`/api/channels/${params.size > 0 ? `?${params}` : ''}`);
+  const groupsRef = useRef(groups);
+  const { loading, failed, run, retry, blocked } = useFeedLoader({
+    request: async (intent: ChannelIntent) => {
+      const params = new URLSearchParams({ page: String(intent.page) });
+      if (intent.channelId) params.set('channelId', intent.channelId);
+      if (intent.search) params.set('search', intent.search);
+      const response = await fetch(`/api/channels/?${params}`);
       const json = (await response.json().catch(() => null)) as {
         ok?: boolean;
         groups?: ChannelGroup[];
         pagination?: PageMeta;
       } | null;
-      if (seq !== seqRef.current) return;
-      if (json?.ok && json.groups && json.pagination) {
-        setGroups(json.groups);
-        setPagination(json.pagination);
+      if (!response.ok || !json?.ok || !json.groups || !json.pagination) {
+        throw new Error('Channel feed unavailable');
       }
-    } catch {
-      // Network-level rejection: keep the current feed; the next filter
-      // change retries anyway.
-    } finally {
-      busyRef.current = false;
-      const queued = queuedRef.current;
-      queuedRef.current = null;
-      if (queued) void fetchFeed(queued.channelId, queued.search);
-      else if (seq === seqRef.current) setLoading(false);
-    }
-  }, []);
+      return { groups: json.groups, pagination: json.pagination };
+    },
+    commit: (intent, result) => {
+      const next =
+        intent.mode === 'append'
+          ? appendUnique(groupsRef.current, result.groups, (group) => group.rows[0]!.id)
+          : result.groups;
+      groupsRef.current = next;
+      paginationRef.current = result.pagination;
+      setGroups(next);
+      setChannels((previous) => mergeChannelOptions(previous, result.groups));
+      setPagination(result.pagination);
+      committedRef.current = { channelId: intent.channelId, search: intent.search };
+      if (intent.mode === 'append') rearm(true);
+    },
+  });
+  const fetchFeed = (filter: ChannelFilter) => void run({ ...filter, mode: 'replace', page: 1 });
 
   const onChannelChange = (value: string) => {
     setChannelValue(value);
-    void fetchFeed(value === 'all' ? '' : value, search);
+    // A channel change includes the latest typed keyword and cancels the
+    // old timer; it cannot replay a channel captured 400ms earlier.
+    if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
+    searchTimer.current = null;
+    desiredRef.current = {
+      channelId: value === 'all' ? '' : value,
+      search: desiredRef.current.search,
+    };
+    fetchFeed({ ...desiredRef.current });
   };
 
-  /** Keyword filter: the input updates now, the fetch debounces (400ms —
-   *  the community toolbar's cadence). */
   const onSearchInput = (value: string) => {
     setSearchInput(value);
+    desiredRef.current = { ...desiredRef.current, search: value };
     if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
     searchTimer.current = window.setTimeout(() => {
-      setSearch(value);
-      void fetchFeed(channelValue === 'all' ? '' : channelValue, value);
+      searchTimer.current = null;
+      fetchFeed({ ...desiredRef.current });
     }, 400);
   };
 
-  /** Hashtag click: fill the toolbar's search box with the tag's own text
-   *  and filter immediately (no debounce — the click is the intent). */
   const onTag = (tag: string) => {
+    if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
+    searchTimer.current = null;
     setSearchInput(tag);
-    setSearch(tag);
-    void fetchFeed(channelValue === 'all' ? '' : channelValue, tag);
+    desiredRef.current = { ...desiredRef.current, search: tag };
+    fetchFeed({ ...desiredRef.current });
   };
 
   useEffect(
@@ -432,59 +351,12 @@ export default function ChannelFeed({
     [],
   );
 
-  const appendNext = useCallback(() => {
-    if (busyRef.current || !paginationRef.current.hasNext) return;
-    busyRef.current = true;
-    const seq = ++seqRef.current;
-    setLoading(true);
-    setFailed(false);
-    void (async () => {
-      let ok = false;
-      try {
-        const next = paginationRef.current.page + 1;
-        const params = new URLSearchParams({ page: String(next) });
-        if (filterRef.current.channelId !== '')
-          params.set('channelId', filterRef.current.channelId);
-        if (filterRef.current.search !== '') params.set('search', filterRef.current.search);
-        const response = await fetch(`/api/channels/?${params}`);
-        const json = (await response.json().catch(() => null)) as {
-          ok?: boolean;
-          groups?: ChannelGroup[];
-          pagination?: PageMeta;
-        } | null;
-        if (seq !== seqRef.current) return;
-        if (json?.ok && json.groups && json.pagination) {
-          ok = true;
-          setGroups((prev) => [...prev, ...json.groups!]);
-          setPagination(json.pagination);
-        }
-      } catch {
-        // Network-level rejection: keep the page cursor; the footer's
-        // retry affordance and the hook's backoff both re-attempt.
-      } finally {
-        busyRef.current = false;
-        if (seq === seqRef.current) {
-          setLoading(false);
-          setFailed(!ok);
-        }
-        rearm(ok);
-      }
-    })();
-  }, []);
-
+  const appendNext = () => {
+    if (blocked() || searchTimer.current !== null || !paginationRef.current.hasNext) return;
+    void run({ ...committedRef.current, mode: 'append', page: paginationRef.current.page + 1 });
+  };
   const { sentinelRef, rearm } = useInfiniteScroll({ enabled: true, start: appendNext });
   const columnCount = useColumnCount();
-
-  /** Channel picker options: the identities seen across loaded pages — the
-   *  mirror aggregates a handful of source channels, page 1 covers them. */
-  const channels = useMemo(() => {
-    const seen = new Map<number, string>();
-    for (const group of groups) {
-      const channel = group.rows[0]!.channel;
-      if (channel.title !== '' && !seen.has(channel.id)) seen.set(channel.id, channel.title);
-    }
-    return [...seen].map(([id, title]) => ({ id, title }));
-  }, [groups]);
 
   const [lightbox, setLightbox] = useState<{
     open: boolean;
@@ -562,6 +434,7 @@ export default function ChannelFeed({
         <EmptyNote className="px-6 py-8">{copy.listEmpty}</EmptyNote>
       ) : (
         <div
+          aria-busy={loading}
           className={
             loading
               ? 'flex items-start gap-4 opacity-60 transition-opacity'
@@ -586,28 +459,25 @@ export default function ChannelFeed({
         </div>
       )}
 
-      {/* Retry lives outside the aria-hidden sentinel: an interactive
-          control must not hide from assistive tech. */}
-      {!loading && failed && (
-        <div className="py-4 text-center">
-          <button
-            type="button"
-            className="rounded-md px-3 py-1.5 text-xs text-body-muted transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus-blue"
-            onClick={appendNext}
-          >
+      {failed && searchTimer.current === null && (
+        <div className="flex flex-col items-center gap-2 py-4">
+          <p role="alert" className="text-sm text-error">
             {copy.loadFailed}
-          </button>
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void retry()}>
+            {t(locale).common.retry}
+          </Button>
         </div>
       )}
-
-      {/* Auto-load footer: spinner while appending, end marker when done. */}
-      <div ref={sentinelRef} aria-hidden="true" className="py-6 text-center">
+      <div ref={sentinelRef} aria-hidden="true" className="h-px" />
+      <div className="py-6 text-center">
         {loading ? (
           <Spinner label={copy.loading} />
-        ) : (
-          !pagination.hasNext &&
-          groups.length > 0 && <span className="text-xs text-body-muted">{copy.noMore}</span>
-        )}
+        ) : !failed && !pagination.hasNext && groups.length > 0 ? (
+          <p role="status" className="text-xs text-body-muted">
+            {copy.noMore}
+          </p>
+        ) : null}
       </div>
 
       {/* Shared image lightbox: zoom always, counter once the album has

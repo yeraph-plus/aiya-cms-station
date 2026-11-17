@@ -8,6 +8,11 @@ import UserCenter from '@/components/islands/UserCenter';
 import PostLoop, { type LoopChip } from '@/components/islands/feed/PostLoop';
 import { ChannelCard } from '@/components/islands/channels/ChannelFeed';
 import { ArticleBody } from '@/components/islands/detail/parts';
+import { SimpleHeader } from '@/components/islands/detail/ArticleHeader';
+import CommentSection from '@/components/islands/CommentSection';
+import CommunityFeed from '@/components/islands/user-center/CommunityFeed';
+import type { FeedThread } from '@/lib/community';
+import type { SiteComments } from '@/lib/core/contracts';
 import type { PostDetail, PostSummary } from '@/lib/core/contracts';
 import type { UserCenterCopy, UserCenterUser } from '@/components/islands/user-center/types';
 import { groupChannelRows, type ChannelPost } from '@/lib/channels';
@@ -178,6 +183,53 @@ describe('channel cards render on the server', () => {
     expect(html).toContain('https://aiya.test/album.png');
     // The card stacks text above the media area: DOM order is visual order.
     expect(html.indexOf('相册说明文字')).toBeLessThan(html.indexOf('https://aiya.test/album.png'));
+    expect(html).toContain('aria-label="查看第 1 / 2 张图片"');
+  });
+});
+
+describe('community cards render on the server', () => {
+  it('nests thread headings below the list and identifies each reply toggle and media control', () => {
+    const thread: FeedThread = {
+      id: 42,
+      title: '社区标题',
+      board: null,
+      status: 'open',
+      author: { id: 1, name: 'Reader', slug: 'reader', avatar: null },
+      replies: 2,
+      tags: [],
+      images: [{ url: '/media/thread.jpg', width: 800, height: 600, alt: '内容图' }],
+      lastReplyAt: '',
+      publishedAt: '2026-11-17T00:00:00Z',
+      canEdit: false,
+      canDelete: false,
+      canReply: false,
+      contentSafe: '<p>社区正文</p>',
+      likes: 0,
+      viewerLiked: false,
+    };
+    const html = renderToString(
+      createElement(CommunityFeed, {
+        initialThreads: [thread],
+        initialPagination: {
+          page: 1,
+          totalPages: 1,
+          hasNext: false,
+          hasPrevious: false,
+        },
+        boards: [],
+        initialBoard: '',
+        canPost: false,
+        user: null,
+        locale,
+      }),
+    );
+    expect(html).toMatch(/<h3[^>]*>社区标题<\/h3>/);
+    expect(html).toContain('aria-label="回复 2 · 社区标题"');
+    expect(html).toMatch(/aria-expanded="false"[^>]*aria-controls="[^"]+-42-replies"/);
+    expect(html).toContain('aria-label="查看第 1 / 1 张图片"');
+    expect(html).toContain('<time dateTime="2026-11-17T00:00:00Z">');
+    expect(html).toContain('aria-busy="false"');
+    expect(html).toContain('已经到底了</span></div><div aria-hidden="true"></div>');
   });
 });
 
@@ -227,6 +279,9 @@ function renderLoop(
     hasNext?: boolean;
     item?: Partial<PostSummary>;
     view?: 'grid' | 'list';
+    query?: Record<string, string>;
+    more?: { href: string; label: string };
+    tags?: boolean;
   } = {},
 ): string {
   return renderToString(
@@ -236,11 +291,15 @@ function renderLoop(
       defaultView: options.view,
       pagination: { page: 1, totalPages: 3, hasNext: options.hasNext ?? true, hasPrevious: false },
       page: 1,
-      query: {},
+      query: options.query ?? {},
       route: { index: '/posts/', pagePattern: '/posts/page/{page}/', carry: ['category'] },
       chips,
       categoryLabel: '分类',
       heading: options.heading,
+      more: options.more,
+      tagGroups: options.tags
+        ? [{ key: 'tag', label: '标签', items: [{ slug: 'known', name: '已知标签' }] }]
+        : undefined,
       emptyText: copy.posts.listEmpty,
       errorText: copy.state.backendMessage,
       locale,
@@ -263,6 +322,49 @@ describe('the loop category window renders on the server', () => {
     const html = renderLoop(loopChips(12));
     expect(html).toContain('分类 12');
     expect(html).not.toContain(copy.posts.filter);
+  });
+});
+
+describe('closed filters retain named conditions', () => {
+  it('shows removable tags and non-default sort without opening the panel', () => {
+    const html = renderLoop(loopChips(15), {
+      query: { category: 'term-15', tag: 'known,missing', sort: 'oldest' },
+      tags: true,
+    });
+    expect(html).toContain('aria-expanded="false"');
+    for (const name of ['分类 分类 15', '已知标签', 'missing', copy.posts.sortOldest]) {
+      expect(html).toContain(`aria-label="${copy.posts.clearFilter}: ${name}"`);
+    }
+    expect(html).toContain(copy.posts.clearTags);
+    // These are collapsed-panel-only choices, not duplicate sort controls.
+    expect(html).not.toContain('aria-pressed="false">最早在前');
+  });
+
+  it('escapes unknown tag names and avoids a clear-all action for one tag', () => {
+    const html = renderLoop([], { query: { tag: '<probe>' } });
+    expect(html).toContain('&lt;probe&gt;');
+    expect(html).not.toContain('<probe>');
+    expect(html).not.toContain(copy.posts.clearTags);
+  });
+
+  it('leaves default sorting and toolbar categories in their existing controls', () => {
+    const html = renderLoop(loopChips(15), { query: { category: 'term-1', sort: 'newest' } });
+    expect(html).not.toContain(`aria-label="${copy.posts.clearFilter}:`);
+  });
+});
+
+describe('summary sections identify their own content and navigation', () => {
+  it('nests card headings and names both archive and pager by section', () => {
+    const html = renderLoop([], {
+      heading: '区块一',
+      more: { href: '/posts/', label: copy.home.viewAll },
+    });
+    expect(html).toMatch(/<h2[^>]*>[\s\S]*?区块一[\s\S]*?<\/h2>/);
+    expect(html).toMatch(/<h3[^>]*>[\s\S]*?Probe 1[\s\S]*?<\/h3>/);
+    expect(html).toContain(`aria-label="区块一 · ${copy.home.viewAll}"`);
+    expect(html).toContain(`aria-label="区块一 · ${copy.common.pagination}"`);
+    expect(html).toContain(`aria-label="${copy.common.nextPage}"`);
+    expect(renderLoop(loopChips(1))).not.toContain('<h3');
   });
 });
 
@@ -456,5 +558,68 @@ describe('islands and ui parts keep browser state out of the render path', () =>
       .filter(([, text]) => LAZY_INITIALIZER_WITH_BROWSER_GLOBAL.test(text))
       .map(([file]) => file);
     expect(hits).toEqual([]);
+  });
+});
+
+describe('detail sample readability', () => {
+  it('guest comments retain visible labels associated with distinct fields in each instance', () => {
+    const settings: SiteComments = {
+      requireNameEmail: true,
+      commentMaxLinks: 2,
+      moderation: false,
+      previouslyApproved: false,
+      threadComments: true,
+      threadCommentsDepth: 3,
+      pageComments: true,
+      commentsPerPage: 10,
+      defaultCommentsPage: 'newest',
+      commentOrder: 'desc',
+      commentRegistration: false,
+    };
+    const props = {
+      postId: 7,
+      initial: [],
+      pagination: { page: 1, totalPages: 1, hasNext: false },
+      total: 0,
+      order: 'desc' as const,
+      perPage: 10,
+      settings,
+      loggedIn: false,
+      locale,
+    };
+    const html = renderToString(
+      createElement(
+        'div',
+        null,
+        createElement(CommentSection, props),
+        createElement(CommentSection, { ...props, postId: 8 }),
+      ),
+    );
+    const labels = [
+      ...html.matchAll(/<label\b[^>]*for="([^"]+)"[^>]*>([\s\S]*?)<\/label>/g),
+    ].filter((match) => [copy.comments.guestName, copy.comments.guestEmail].includes(match[2]!));
+    expect(labels).toHaveLength(4);
+    expect(new Set(labels.map((match) => match[1])).size).toBe(4);
+    for (const label of labels) expect(html).toContain(`id="${label[1]}"`);
+  });
+
+  it('renders the complete detail heading without a truncation rule on its title', () => {
+    const title = 'A complete resource title '.repeat(20);
+    const post = {
+      ...loopItem(7),
+      title,
+      type: 'resource',
+      publishedAt: '2026-11-17T10:00:00+08:00',
+      readingMinutes: 1,
+      tags: [],
+      excerpt: '',
+      hasManualExcerpt: false,
+    } as unknown as PostDetail;
+    const html = renderToString(
+      createElement(SimpleHeader, { post, locale, basePath: '/resources/' }),
+    );
+    const heading = /<h1([^>]*)>([\s\S]*?)<\/h1>/.exec(html);
+    expect(heading?.[2]).toBe(title);
+    expect(heading?.[1]).not.toMatch(/truncate|line-clamp|whitespace-nowrap/);
   });
 });

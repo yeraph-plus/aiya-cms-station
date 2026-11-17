@@ -6,6 +6,7 @@ import {
   groupChannelRows,
   mediaGridClass,
   mediaGridLayout,
+  mergeChannelOptions,
   packColumns,
   resolveChannelBlocks,
   type ChannelGroup,
@@ -35,6 +36,27 @@ function entity(overrides: Partial<ChannelTextEntity>): ChannelTextEntity {
 function groupOf(post: ChannelPost): ChannelGroup {
   return { groupId: null, rows: [post] };
 }
+
+describe('channel picker recovery', () => {
+  it('retains discovered sources through an empty or single-source search', () => {
+    const source = (id: number, title: string) =>
+      groupOf(row({ channel: { id, title, username: null, nsfw: false } }));
+    const catalog = mergeChannelOptions([], [source(1, 'First'), source(2, 'Second')]);
+    expect(mergeChannelOptions(catalog, [])).toEqual(catalog);
+    expect(mergeChannelOptions(catalog, [source(2, 'Second')])).toEqual(catalog);
+    expect(
+      mergeChannelOptions(catalog, [source(2, 'Renamed'), source(3, 'Third'), source(4, '')]),
+    ).toEqual([
+      { id: 1, title: 'First' },
+      { id: 2, title: 'Renamed' },
+      { id: 3, title: 'Third' },
+    ]);
+    expect(catalog).toEqual([
+      { id: 1, title: 'First' },
+      { id: 2, title: 'Second' },
+    ]);
+  });
+});
 
 function leafText(blocks: ReturnType<typeof resolveChannelBlocks>): string {
   return blocks.map((block) => block.leaves.map((leaf) => leaf.text).join('')).join('');

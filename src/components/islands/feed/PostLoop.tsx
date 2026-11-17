@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AlignLeftIcon, ChevronDownIcon, LayoutGridIcon, XIcon } from 'lucide-react';
 import EmptyNote from '@/components/islands/EmptyNote';
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,8 @@ import Spinner from '@/components/islands/Spinner';
 import { nextCategorySelection, splitCategoryChips } from '@/lib/filters';
 import { t } from '@/lib/i18n';
 import type { PostSummary } from '@/lib/core/contracts';
+import { appendUnique } from '@/lib/feed-loader';
+import { useFeedLoader } from '@/lib/use-feed-loader';
 import { useInfiniteScroll } from '@/lib/use-infinite-scroll';
 import type { FeedRoute, PageMeta, LoopView, PostLoopProps } from './types';
 import { splitSlugs, queryParams, hrefForPage } from './navigation';
@@ -15,6 +17,12 @@ import { LoopPager } from './LoopPager';
 
 /** Visitor-sticky layout choice; islands share one key across pages. */
 const VIEW_KEY = 'aiya-loop-view';
+
+type FeedIntent = {
+  page: number;
+  query: Record<string, string>;
+  route: FeedRoute;
+} & ({ mode: 'replace'; historyUrl: string } | { mode: 'append' });
 
 function readStoredView(): LoopView | null {
   try {
@@ -63,8 +71,6 @@ export default function PostLoop({
   locale,
 }: PostLoopProps) {
   const [state, setState] = useState({ items, pagination, page, query, route });
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
   // SSR and the first client render agree on defaultView; the stored
   // choice (if any) lands in an effect — no hydration mismatch.
   const [view, setView] = useState<LoopView>(defaultView);
@@ -81,6 +87,7 @@ export default function PostLoop({
   // Tag panel: open/closed is session-local; the selected tag set mirrors
   // the query optimistically (same pattern as activeCategories).
   const [panelOpen, setPanelOpen] = useState(false);
+  const panelId = useId();
   const [activeTags, setActiveTags] = useState<string[] | null>(null);
   useEffect(() => {
     if (!stickyView) return;
@@ -100,14 +107,7 @@ export default function PostLoop({
   // re-bind per render) and guard against overlapping fetches.
   const stateRef = useRef(state);
   stateRef.current = state;
-  const busyRef = useRef(false);
-  // Single-flight: a state change landing mid-fetch queues itself here and
-  // re-runs when the in-flight request settles — fast multi-select clicks
-  // are coalesced (latest wins) instead of being dropped.
-  const queuedRef = useRef<{
-    next: { pagination: PageMeta; page: number; query: Record<string, string>; route: FeedRoute };
-    historyUrl: string;
-  } | null>(null);
+  const desiredQueryRef = useRef({ ...query });
   const copy = t(locale);
   const vertical = view === 'grid';
   const groups = (tagGroups ?? []).filter((group) => group.items.length > 0);
@@ -136,6 +136,14 @@ export default function PostLoop({
   // (it sits below the cut), so the chevron itself has to carry the state —
   // otherwise a filtered list would show no selected control at all.
   const panelCategoryActive = panelCategoryChips.some((term) => categorySet.includes(term.slug));
+  const selectedPanelCategories = panelCategoryChips.filter((term) =>
+    categorySet.includes(term.slug),
+  );
+  const tagNames = new Map(
+    groups.flatMap((group) => group.items.map((term) => [term.slug, term.name])),
+  );
+  const oldestFirst = state.query.sort === 'oldest';
+  const hasFilterSummary = tagSet.length > 0 || selectedPanelCategories.length > 0 || oldestFirst;
   const chipActive = (slug: string) =>
     slug === '' ? categorySet.length === 0 : categorySet.includes(slug);
   // Literal classes only — Tailwind's scanner cannot see interpolated names.
@@ -154,116 +162,78 @@ export default function PostLoop({
     target.searchParams.set('page', String(page));
     if (perPage) target.searchParams.set('perPage', String(perPage));
     const response = await fetch(target, { headers: { Accept: 'application/json' } });
-    return (await response.json().catch(() => null)) as {
+    const json = (await response.json().catch(() => null)) as {
       ok?: boolean;
       items?: PostSummary[];
       pagination?: PageMeta;
     } | null;
+    if (!response.ok || !json?.ok || !json.items || !json.pagination) {
+      throw new Error('Feed unavailable');
+    }
+    return { items: json.items, pagination: json.pagination };
   };
 
-  const fetchState = (
-    next: {
-      pagination: PageMeta;
-      page: number;
-      query: Record<string, string>;
-      route: FeedRoute;
-    },
-    historyUrl: string,
-  ) => {
-    if (busyRef.current) {
-      queuedRef.current = { next, historyUrl };
-      return;
-    }
-    busyRef.current = true;
-    setLoading(true);
-    setFailed(false);
-    void (async () => {
-      try {
-        const json = await requestFeed(next.query, next.page);
-        if (json?.ok && json.items && json.pagination) {
-          setState({
-            items: json.items,
-            pagination: json.pagination,
-            page: next.page,
-            query: next.query,
-            route: next.route,
-          });
-          // A replacement list carries no appended tail — every item is
-          // "already there" and must not play the entrance animation.
-          setEnterBaseline(json.items.length);
-          // Clone the ClientRouter's history state so router-owned
-          // back/forward keeps working for this entry.
-          window.history.pushState(history.state, '', historyUrl);
-        } else {
-          // The optimistic chip/pill highlights derive from query state
-          // that was never committed — roll them back so a failed fetch
-          // doesn't leave a phantom selection behind.
-          setActiveCategories(null);
-          setActiveTags(null);
-          setFailed(true);
-        }
-      } catch {
+  const { loading, failed, run, retry, blocked } = useFeedLoader({
+    request: (intent: FeedIntent) => requestFeed(intent.query, intent.page),
+    commit: (intent, result) => {
+      const next = {
+        items:
+          intent.mode === 'append'
+            ? appendUnique(stateRef.current.items, result.items, (item) => item.id)
+            : result.items,
+        pagination: result.pagination,
+        page: intent.page,
+        query: intent.query,
+        route: intent.route,
+      };
+      stateRef.current = next;
+      setState(next);
+      if (intent.mode === 'replace') {
+        setEnterBaseline(result.items.length);
         setActiveCategories(null);
         setActiveTags(null);
-        setFailed(true);
-      } finally {
-        busyRef.current = false;
-        const queued = queuedRef.current;
-        queuedRef.current = null;
-        if (queued) fetchState(queued.next, queued.historyUrl);
-        else setLoading(false);
+        window.history.pushState(history.state, '', intent.historyUrl);
+      } else rearm(true);
+    },
+    fail: (intent) => {
+      if (intent.mode === 'replace') {
+        desiredQueryRef.current = { ...stateRef.current.query };
+        setActiveCategories(null);
+        setActiveTags(null);
       }
-    })();
+    },
+  });
+
+  const fetchState = (
+    next: { pagination: PageMeta; page: number; query: Record<string, string>; route: FeedRoute },
+    historyUrl: string,
+  ) => {
+    desiredQueryRef.current = { ...next.query };
+    void run({ mode: 'replace', ...next, query: { ...next.query }, historyUrl });
   };
 
-  /**
-   * Auto-load: appends the next page without touching history. Sentinel
-   * observation and re-arm live in the shared hook; this island owns the
-   * fetch itself (single-flight + queue). The loop stops itself once hasNext
-   * turns false.
-   */
   const appendNext = () => {
-    if (busyRef.current) return;
-    const s = stateRef.current;
-    if (!s.pagination.hasNext) return;
-    busyRef.current = true;
-    setLoading(true);
-    void (async () => {
-      let ok = false;
-      try {
-        const json = await requestFeed(s.query, s.page + 1);
-        if (json?.ok && json.items && json.pagination) {
-          ok = true;
-          const { items, pagination } = json;
-          setState((prev) => ({
-            items: [...prev.items, ...items],
-            pagination,
-            page: prev.page + 1,
-            query: prev.query,
-            route: prev.route,
-          }));
-        }
-      } catch {
-        /* silent: the sentinel retriggers on the next scroll */
-      } finally {
-        busyRef.current = false;
-        const queued = queuedRef.current;
-        queuedRef.current = null;
-        if (queued) {
-          // A chip/tag/sort/pager click landed while this append was in
-          // flight — it queued through fetchState and is the authoritative
-          // next fetch (same drain as fetchState's own finally). Skip this
-          // append's re-arm: its page belongs to the superseded query.
-          fetchState(queued.next, queued.historyUrl);
-        } else {
-          setLoading(false);
-          rearm(ok);
-        }
-      }
-    })();
+    if (blocked()) return;
+    const current = stateRef.current;
+    if (!current.pagination.hasNext) return;
+    void run({
+      mode: 'append',
+      page: current.page + 1,
+      query: { ...current.query },
+      route: current.route,
+    });
   };
 
   const { sentinelRef, rearm } = useInfiniteScroll({ enabled: autoLoad, start: appendNext });
+
+  const retryFailed = () => {
+    if (failed?.mode === 'replace') {
+      desiredQueryRef.current = { ...failed.query };
+      setActiveCategories(splitSlugs(failed.query.category));
+      setActiveTags(splitSlugs(failed.query.tag));
+    }
+    void retry();
+  };
 
   /** Canonical pushState URL for a query dict: every non-empty param
       (carry keys, term lists, sort) rides along, keeping the address bar
@@ -291,7 +261,7 @@ export default function PostLoop({
   };
 
   const applySort = (next: 'newest' | 'oldest') =>
-    applyQuery({ ...stateRef.current.query, sort: next });
+    applyQuery({ ...desiredQueryRef.current, sort: next });
 
   /** Category selection is single-select on both rows (0.96.0): a click makes
       the term the only chosen category — clicking the active one (or "all")
@@ -300,27 +270,27 @@ export default function PostLoop({
       job. The "all" chip normalizes to an empty selection so its own
       highlight rule (chipActive on an empty set) stays truthful. */
   const applyCategory = (slug: string) => {
-    const current = activeCategories ?? splitSlugs(stateRef.current.query.category);
+    const current = splitSlugs(desiredQueryRef.current.category);
     const next = nextCategorySelection(current, slug);
     setActiveCategories(next);
-    applyQuery({ ...stateRef.current.query, category: next.join(',') });
+    applyQuery({ ...desiredQueryRef.current, category: next.join(',') });
   };
 
   /** Tag filter: toggling slugs in the comma list (multi-select). The
       panel stays open so several tags can be combined in a row. */
   const applyTag = (slug: string) => {
-    const current = activeTags ?? splitSlugs(stateRef.current.query.tag);
+    const current = splitSlugs(desiredQueryRef.current.tag);
     const next = current.includes(slug)
       ? current.filter((value) => value !== slug)
       : [...current, slug];
     setActiveTags(next);
-    applyQuery({ ...stateRef.current.query, tag: next.join(',') });
+    applyQuery({ ...desiredQueryRef.current, tag: next.join(',') });
   };
 
   /** Clears every selected tag (toolbar button next to the chevron). */
   const clearTagFilter = () => {
     setActiveTags([]);
-    applyQuery({ ...stateRef.current.query, tag: '' });
+    applyQuery({ ...desiredQueryRef.current, tag: '' });
   };
 
   const gotoPage = (next: number) => {
@@ -328,10 +298,10 @@ export default function PostLoop({
       {
         pagination: stateRef.current.pagination,
         page: next,
-        query: stateRef.current.query,
+        query: desiredQueryRef.current,
         route: stateRef.current.route,
       },
-      hrefForPage(stateRef.current.route, stateRef.current.query, next),
+      hrefForPage(stateRef.current.route, desiredQueryRef.current, next),
     );
   };
 
@@ -342,7 +312,7 @@ export default function PostLoop({
     // → 4 columns in a 988px column). Container queries keep the card measure
     // stable at ~210–270px across 992/1280/1440/1920 and when the sidebar
     // collapses.
-    <div aria-busy={loading} className="@container">
+    <div className="@container">
       {/* Toolbar: the left slot holds the taxonomy chips (filter mode) or,
           for filter-less lists, the standing heading the page passed; it
           scrolls horizontally when it overflows (no visible scrollbar). The
@@ -385,7 +355,7 @@ export default function PostLoop({
           </nav>
         )}
         {hasHeading && (
-          <h2 className="relative flex min-w-0 flex-1 items-center gap-2 pb-3 font-display text-lg font-medium text-foreground after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-[50px] after:bg-foreground after:content-['']">
+          <h2 className="relative flex min-w-0 flex-1 items-start gap-2 pb-3 font-display text-lg font-medium text-foreground after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-[50px] after:bg-foreground after:content-['']">
             {headingIcon && (
               <svg
                 viewBox="0 0 24 24"
@@ -401,12 +371,13 @@ export default function PostLoop({
                 dangerouslySetInnerHTML={{ __html: headingIcon }}
               />
             )}
-            <span className="truncate">{heading}</span>
+            <span className="min-w-0 break-words">{heading}</span>
           </h2>
         )}
         {more && (
           <a
             href={more.href}
+            aria-label={heading ? `${heading} · ${more.label}` : more.label}
             className="ml-auto shrink-0 text-sm font-medium text-body-muted transition-colors hover:text-primary"
           >
             {more.label} →
@@ -420,20 +391,17 @@ export default function PostLoop({
             {(hasChips || hasHeading) && (
               <div aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
             )}
-            {hasTags && tagSet.length > 0 && (
-              <Button variant="outline" size="sm" className="shrink-0" onClick={clearTagFilter}>
-                <XIcon aria-hidden="true" />
-                {copy.posts.clearFilter}
-              </Button>
-            )}
             {hasPanel && (
               <Button
                 variant={
-                  panelOpen || tagSet.length > 0 || panelCategoryActive ? 'default' : 'outline'
+                  panelOpen || tagSet.length > 0 || panelCategoryActive || oldestFirst
+                    ? 'default'
+                    : 'outline'
                 }
                 size="icon"
                 className="size-8"
                 aria-expanded={panelOpen}
+                aria-controls={panelOpen ? panelId : undefined}
                 aria-label={copy.posts.filter}
                 title={copy.posts.filter}
                 onClick={() => setPanelOpen((open) => !open)}
@@ -479,9 +447,74 @@ export default function PostLoop({
           </div>
         )}
       </div>
+      {hasFilterSummary && (
+        <div
+          className="mb-3 flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label={copy.posts.filter}
+        >
+          {selectedPanelCategories.map((term) => (
+            <Button
+              key={`category-${term.slug}`}
+              variant="outline"
+              size="sm"
+              className="h-auto min-h-8 max-w-full py-1.5 whitespace-normal"
+              aria-label={`${copy.posts.clearFilter}: ${categoryLabel ?? ''} ${term.name}`}
+              onClick={() => {
+                // Archive links can seed multiple categories even though a
+                // normal category click is single-select. Remove this named
+                // condition only, preserving the rest of that deep link.
+                const next = splitSlugs(desiredQueryRef.current.category).filter(
+                  (slug) => slug !== term.slug,
+                );
+                setActiveCategories(next);
+                applyQuery({ ...desiredQueryRef.current, category: next.join(',') });
+              }}
+            >
+              <span className="min-w-0 break-words">{term.name}</span>
+              <XIcon aria-hidden="true" data-icon="inline-end" />
+            </Button>
+          ))}
+          {tagSet.map((slug) => {
+            const name = tagNames.get(slug) ?? slug;
+            return (
+              <Button
+                key={`tag-${slug}`}
+                variant="outline"
+                size="sm"
+                className="h-auto min-h-8 max-w-full py-1.5 whitespace-normal"
+                aria-label={`${copy.posts.clearFilter}: ${name}`}
+                onClick={() => applyTag(slug)}
+              >
+                <span className="min-w-0 break-words">{name}</span>
+                <XIcon aria-hidden="true" data-icon="inline-end" />
+              </Button>
+            );
+          })}
+          {oldestFirst && (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`${copy.posts.clearFilter}: ${copy.posts.sortOldest}`}
+              onClick={() => applySort('newest')}
+            >
+              {copy.posts.sortOldest}
+              <XIcon aria-hidden="true" data-icon="inline-end" />
+            </Button>
+          )}
+          {tagSet.length > 1 && (
+            <Button variant="ghost" size="sm" onClick={clearTagFilter}>
+              {copy.posts.clearTags}
+            </Button>
+          )}
+        </div>
+      )}
       {panelOpen && hasPanel && (
-        <div className="mb-3 animate-in fade-in slide-in-from-top-2 border-y border-border py-2.5 duration-base">
-          <div className="space-y-1.5">
+        <div
+          id={panelId}
+          className="mb-3 animate-in fade-in slide-in-from-top-2 border-y border-border py-2.5 duration-base"
+        >
+          <div className="flex flex-col gap-1.5">
             {/* Sort row: moved out of the chips nav into the panel. */}
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="shrink-0 text-sm text-body-muted">{copy.posts.sort}</span>
@@ -524,6 +557,7 @@ export default function PostLoop({
       {state.items.length > 0 ? (
         <div
           key={viewEpoch}
+          aria-busy={loading}
           className={
             listClass +
             (viewEpoch > 0 ? ' animate-in fade-in duration-base' : '') +
@@ -537,34 +571,31 @@ export default function PostLoop({
               vertical={vertical}
               locale={locale}
               enter={index >= enterBaseline}
+              headingLevel={hasHeading ? 3 : 2}
             />
           ))}
         </div>
       ) : (
         <EmptyNote className="px-6 py-8">{emptyText}</EmptyNote>
       )}
-      {/* Append sentinel: stays mounted in the chips mode even while the list
-          is empty — the observer is armed once, so unmounting it would kill
-          auto-load for the rest of the session. Its text belongs to a list
-          that actually has items (an empty result wears the empty note
-          alone). */}
-      {autoLoad && (
-        <div
-          ref={sentinelRef}
-          aria-hidden="true"
-          className="py-6 text-center text-xs text-body-muted"
-        >
-          {loading ? (
-            <Spinner label={copy.posts.loading} />
-          ) : state.items.length > 0 && !state.pagination.hasNext ? (
-            copy.posts.noMore
-          ) : null}
-        </div>
-      )}
+      {/* Keep the observer mounted; all announcements live outside it. */}
+      {autoLoad && <div ref={sentinelRef} aria-hidden="true" className="h-px" />}
+      <div className="py-6 text-center text-xs text-body-muted">
+        {loading ? (
+          <Spinner label={copy.posts.loading} />
+        ) : !failed && autoLoad && state.items.length > 0 && !state.pagination.hasNext ? (
+          <p role="status">{copy.posts.noMore}</p>
+        ) : null}
+      </div>
       {failed && (
-        <p role="alert" className="mt-3 text-sm text-error">
-          {errorText}
-        </p>
+        <div className="mt-3 flex flex-col items-start gap-2">
+          <p role="alert" className="text-sm text-error">
+            {errorText}
+          </p>
+          <Button variant="outline" size="sm" onClick={retryFailed}>
+            {copy.common.retry}
+          </Button>
+        </div>
       )}
       {!autoLoad && (
         <LoopPager
@@ -574,6 +605,7 @@ export default function PostLoop({
           query={state.query}
           copy={copy}
           onGoto={gotoPage}
+          label={hasHeading ? `${heading} · ${copy.common.pagination}` : undefined}
         />
       )}
     </div>

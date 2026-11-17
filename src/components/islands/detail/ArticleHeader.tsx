@@ -214,14 +214,12 @@ function TitleRow({
   actions?: React.ReactNode;
 }) {
   return (
-    // On phones the title gets its own line: the action bar (~270px) would
-    // otherwise squeeze a long title down to zero width. From sm: up the
-    // single-line layout returns — the title truncates and the action bar
-    // keeps its locked spot at the right edge.
-    <div className="flex w-full flex-col gap-y-2.5 sm:flex-row sm:flex-nowrap sm:items-center sm:justify-between sm:gap-x-4">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
+    // Titles remain complete at every width; the action bar may wrap to
+    // another row instead of squeezing the only full title out of view.
+    <div className="flex w-full flex-col gap-y-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
         <h1
-          className={`min-w-0 truncate font-display text-2xl font-semibold leading-tight tracking-tight ${
+          className={`min-w-0 break-words [overflow-wrap:anywhere] font-display text-2xl font-semibold leading-tight tracking-tight ${
             hero ? 'text-white drop-shadow' : 'text-foreground'
           } ${post.title === '' ? 'text-body-muted' : ''}`}
         >
@@ -229,7 +227,7 @@ function TitleRow({
         </h1>
         <BadgeRow post={post} locale={locale} />
       </div>
-      {actions && <div className="flex-none">{actions}</div>}
+      {actions && <div className="min-w-0 max-w-full flex-none">{actions}</div>}
     </div>
   );
 }
@@ -263,16 +261,16 @@ export function ArticleHeader({
   const hero = post.featured;
   return (
     <header>
-      <div className="relative">
+      <div className="relative grid">
         {hero && (
           <>
-            {/* In flow, so the block keeps the backend's 1000x240 hero ratio. */}
+            {/* Shared grid row keeps the usual image ratio and grows for long titles. */}
             <img
               src={hero.url}
               alt={hero.alt}
               width={hero.width ?? 1000}
               height={hero.height ?? 240}
-              className="h-auto min-h-40 w-full object-cover"
+              className="col-start-1 row-start-1 h-full min-h-40 w-full object-cover"
               decoding="async"
             />
             <div className="hero-scrim absolute inset-0" aria-hidden="true" />
@@ -281,7 +279,7 @@ export function ArticleHeader({
         <div
           className={
             hero
-              ? 'absolute inset-x-0 bottom-0 flex flex-col gap-2.5 px-6 pb-5'
+              ? 'relative col-start-1 row-start-1 flex flex-col gap-2.5 self-end px-6 py-5'
               : 'relative flex flex-col gap-2.5 px-6 pt-5'
           }
         >
@@ -377,7 +375,7 @@ export function ActionRow({
   const copy = t(locale);
   const hint = copy.posts.interactHint;
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <FavoriteButton
         postId={post.id}
         initialFavorited={post.viewerFavorited}

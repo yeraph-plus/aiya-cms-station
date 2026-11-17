@@ -8,11 +8,12 @@ import { Separator } from '@/components/ui/separator';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { MembershipModal } from '@/components/islands/membership/MembershipModal';
-import type { MembershipState } from '@/lib/core/contracts';
+import { membershipStateSchema, type MembershipState } from '@/lib/core/contracts';
 import { apiErrorCopy } from '@/lib/feedback';
 import { t, type Locale } from '@/lib/i18n';
 import { activeMembershipTier, displayDay } from '@/lib/membership';
 import { DEFAULT_TIMEZONE } from '@/lib/format';
+import Spinner from '@/components/islands/Spinner';
 
 /** The local marker that today's auto check-in attempt already happened. */
 const checkinMarker = (): string => `aiya-checkin-${new Date().toISOString().slice(0, 10)}`;
@@ -76,8 +77,11 @@ export function WalletBubble({
   const [balance, setBalance] = useState<number | null>(null);
   const [checkinBusy, setCheckinBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeError, setNoticeError] = useState(false);
   const [done, setDone] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
+  const checkinLock = useRef(false);
+  const walletRead = useRef(0);
 
   /**
    * One check-in attempt serving two attention contexts (UX.md §1): the
@@ -89,8 +93,11 @@ export function WalletBubble({
   const claimCheckin = async (
     channel: 'auto' | 'manual',
   ): Promise<'granted' | 'done' | 'failed' | null> => {
+    if (checkinLock.current) return null;
+    checkinLock.current = true;
     setCheckinBusy(true);
     setNotice(null);
+    setNoticeError(false);
     try {
       // The JSON content type keeps this POST out of Astro's form-submission
       // CSRF check, which would otherwise demand an Origin header too.
@@ -105,7 +112,10 @@ export function WalletBubble({
         code?: string;
       } | null;
       if (json?.ok && json.grant) {
+        // An older wallet read must not overwrite the newly granted balance.
+        walletRead.current++;
         setBalance(json.grant.balance);
+        setState('ready');
         setDone(true);
         setNotice(copy.checkinGranted(json.grant.granted));
         if (channel === 'auto') toast.success(copy.checkinGranted(json.grant.granted));
@@ -117,14 +127,17 @@ export function WalletBubble({
         if (channel === 'auto') toast.info(copy.checkinDone);
         return 'done';
       }
+      setNoticeError(true);
       setNotice(apiErrorCopy(json?.code, locale));
       if (channel === 'auto') toast.error(apiErrorCopy(json?.code, locale));
       return 'failed';
     } catch {
+      setNoticeError(true);
       setNotice(dict.errors.generic);
       if (channel === 'auto') toast.error(dict.errors.generic);
       return 'failed';
     } finally {
+      checkinLock.current = false;
       setCheckinBusy(false);
     }
   };
@@ -136,23 +149,37 @@ export function WalletBubble({
   };
 
   const fetchWallet = async (): Promise<MembershipState | null> => {
+    const sequence = ++walletRead.current;
+    setState('loading');
     try {
       const response = await fetch('/api/membership/');
       const json = (await response.json().catch(() => null)) as {
         ok?: boolean;
         membership?: MembershipState;
       } | null;
-      if (json?.ok && json.membership) {
+      if (sequence !== walletRead.current) return null;
+      if (
+        response.ok &&
+        json?.ok &&
+        json.membership &&
+        membershipStateSchema.safeParse(json.membership).success
+      ) {
         applyMembership(json.membership);
         return json.membership;
       }
       setState('error');
       return null;
     } catch {
-      setState('error');
+      if (sequence === walletRead.current) setState('error');
       return null;
     }
   };
+  useEffect(
+    () => () => {
+      walletRead.current++;
+    },
+    [],
+  );
 
   // Same hidden-instance rule as the notification bubble: both shells mount
   // the island and the shell CSS hides exactly one — a display:none instance
@@ -255,15 +282,16 @@ export function WalletBubble({
             <span className="text-sm text-body-muted">{copy.balanceUnit}</span>
           </div>
           <div className="px-4 pb-3">
-            {state === 'loading' && (
-              <p className="text-xs text-body-muted">
-                <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
-              </p>
-            )}
+            {state === 'loading' && <Spinner label={copy.ledgerLoading} />}
             {state === 'error' && (
-              <p role="alert" className="text-xs text-body-muted">
-                {copy.walletLoadFailed}
-              </p>
+              <div className="flex flex-col items-start gap-2">
+                <p role="alert" className="text-xs text-error">
+                  {copy.walletLoadFailed}
+                </p>
+                <Button variant="outline" size="sm" onClick={() => void fetchWallet()}>
+                  {dict.common.retry}
+                </Button>
+              </div>
             )}
             {state === 'ready' && (
               <p className="text-xs text-body-muted">
@@ -302,7 +330,10 @@ export function WalletBubble({
               </>
             )}
             {notice && (
-              <p role="status" className="text-sm text-foreground">
+              <p
+                role={noticeError ? 'alert' : 'status'}
+                className={noticeError ? 'text-sm text-error' : 'text-sm text-foreground'}
+              >
                 {notice}
               </p>
             )}

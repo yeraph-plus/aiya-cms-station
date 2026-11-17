@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
-import { LogInIcon, UserPlusIcon } from 'lucide-react';
-import { toast } from 'sonner';
+import { LoaderCircleIcon, LogInIcon, UserPlusIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -17,12 +17,13 @@ import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
 import { flashToast } from '@/lib/feedback';
-import { LOCALE_OPTIONS } from '@/lib/i18n';
+import { t, LOCALE_OPTIONS } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n/locale';
 import type { AuthMode, AuthResponse, UserCenterCopy } from './types';
 
@@ -51,16 +52,23 @@ export function AuthDialog({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
   const [remember, setRemember] = useState(false);
+  const submitting = useRef(false);
+  const attempt = useRef(0);
 
   const switchMode = (next: AuthMode) => {
+    if (submitting.current) return;
+    attempt.current += 1;
     setError(null);
     onModeChange(next);
   };
 
   const submit = async (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (mode === null) return;
+    if (mode === null || submitting.current) return;
+    submitting.current = true;
+    const currentAttempt = ++attempt.current;
     const data = new FormData(event.currentTarget);
     const payload =
       mode === 'login'
@@ -78,6 +86,7 @@ export function AuthDialog({
           };
     setError(null);
     setBusy(true);
+    let navigating = false;
     try {
       const response = await fetch(mode === 'login' ? '/api/auth/login/' : '/api/auth/register/', {
         method: 'POST',
@@ -93,15 +102,18 @@ export function AuthDialog({
           message: mode === 'register' ? copy.registerSuccess : copy.loginSuccess,
         });
         window.location.reload();
+        navigating = true;
         return;
       }
       const message = json?.message || copy.authFailed;
-      toast.error(message);
-      setError(message);
+      if (currentAttempt === attempt.current) setError(message);
     } catch {
-      setError(copy.authFailed);
+      if (currentAttempt === attempt.current) setError(copy.authFailed);
     } finally {
-      setBusy(false);
+      if (!navigating) {
+        submitting.current = false;
+        setBusy(false);
+      }
     }
   };
 
@@ -110,12 +122,16 @@ export function AuthDialog({
       open={mode !== null}
       onOpenChange={(open) => {
         if (!open) {
+          attempt.current += 1;
           setError(null);
           onOpenChange(false);
         }
       }}
     >
-      <DialogContent className="w-dialog-sm gap-5 sm:max-w-dialog-sm">
+      <DialogContent
+        closeLabel={t(locale).shell.close}
+        className="w-dialog-sm gap-5 sm:max-w-dialog-sm"
+      >
         {/* text-left: the part centers its header below the sm breakpoint;
             the auth dialog reads left-aligned at every width. */}
         <DialogHeader className="text-left">
@@ -129,125 +145,152 @@ export function AuthDialog({
           </DialogTitle>
           <DialogDescription>{copy.welcome}</DialogDescription>
         </DialogHeader>
-        {/* key resets the fields when switching modes inside the open dialog */}
-        <form key={mode ?? 'login'} onSubmit={submit} className="flex flex-col gap-5">
-          <FieldGroup className="gap-4">
-            {mode === 'register' && (
-              <Field>
-                <FieldLabel htmlFor="uc-nickname">{copy.nicknameLabel}</FieldLabel>
-                <Input
-                  id="uc-nickname"
-                  name="nickname"
-                  required
-                  maxLength={50}
-                  autoComplete="nickname"
-                />
-              </Field>
-            )}
-            {mode === 'register' && (
-              <Field>
-                <FieldLabel htmlFor="uc-locale">{copy.localeLabel}</FieldLabel>
-                <Select name="locale" defaultValue={locale}>
-                  <SelectTrigger id="uc-locale" className="w-full bg-surface">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {LOCALE_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            )}
-            <Field>
-              <FieldLabel htmlFor="uc-email">{copy.emailLabel}</FieldLabel>
-              <Input id="uc-email" name="email" type="email" required autoComplete="email" />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="uc-password">{copy.passwordLabel}</FieldLabel>
-              <Input
-                id="uc-password"
-                name="password"
-                type="password"
-                required
-                minLength={8}
-                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-              />
-            </Field>
-            {mode === 'register' && (
-              <Field>
-                <FieldLabel htmlFor="uc-password-confirm">{copy.passwordConfirmLabel}</FieldLabel>
-                <Input
-                  id="uc-password-confirm"
-                  name="passwordConfirm"
-                  type="password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                />
-              </Field>
-            )}
-            {mode === 'login' && (
-              <div className="text-right">
-                <a
-                  href="/reset-password/"
-                  className="text-sm underline-offset-4 text-body-muted hover:text-foreground hover:underline"
+        <DialogBody>
+          {/* key resets the fields when switching modes inside the open dialog */}
+          <form
+            key={mode ?? 'login'}
+            onSubmit={submit}
+            aria-busy={busy}
+            className="flex flex-col gap-5"
+          >
+            <fieldset disabled={busy} className="min-w-0">
+              <FieldGroup className="gap-4">
+                {mode === 'register' && (
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-nickname`}>{copy.nicknameLabel}</FieldLabel>
+                    <Input
+                      id={`${formId}-nickname`}
+                      name="nickname"
+                      required
+                      maxLength={50}
+                      autoComplete="nickname"
+                    />
+                  </Field>
+                )}
+                {mode === 'register' && (
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-locale`}>{copy.localeLabel}</FieldLabel>
+                    <Select name="locale" defaultValue={locale}>
+                      <SelectTrigger id={`${formId}-locale`} className="w-full bg-surface">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {LOCALE_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                )}
+                <Field>
+                  <FieldLabel htmlFor={`${formId}-email`}>{copy.emailLabel}</FieldLabel>
+                  <Input
+                    id={`${formId}-email`}
+                    name="email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`${formId}-password`}>{copy.passwordLabel}</FieldLabel>
+                  <Input
+                    id={`${formId}-password`}
+                    name="password"
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                  />
+                </Field>
+                {mode === 'register' && (
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-password-confirm`}>
+                      {copy.passwordConfirmLabel}
+                    </FieldLabel>
+                    <Input
+                      id={`${formId}-password-confirm`}
+                      name="passwordConfirm"
+                      type="password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                    />
+                  </Field>
+                )}
+                {mode === 'login' && (
+                  <div className="text-right">
+                    <a
+                      href="/reset-password/"
+                      className="text-sm underline-offset-4 text-body-muted hover:text-foreground hover:underline"
+                    >
+                      {copy.forgotPassword}
+                    </a>
+                  </div>
+                )}
+                {mode === 'login' && (
+                  <label className="flex items-center gap-2 text-sm text-body-muted">
+                    <input type="hidden" name="remember" value={remember ? 'on' : 'off'} />
+                    <Checkbox
+                      checked={remember}
+                      onCheckedChange={(checked) => setRemember(checked === true)}
+                    />
+                    {copy.remember}
+                  </label>
+                )}
+                {error !== null && (
+                  <p role="alert" className="text-sm text-error">
+                    {error}
+                  </p>
+                )}
+                <Button type="submit" size="touch" disabled={busy}>
+                  {busy ? (
+                    <LoaderCircleIcon
+                      data-icon="inline-start"
+                      className="animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : mode === 'register' ? (
+                    <UserPlusIcon data-icon="inline-start" aria-hidden="true" />
+                  ) : (
+                    <LogInIcon data-icon="inline-start" aria-hidden="true" />
+                  )}
+                  {mode === 'register' ? copy.register : copy.login}
+                </Button>
+              </FieldGroup>
+            </fieldset>
+            {mode === 'login' && registrationOpen && (
+              <p className="text-center text-sm text-body-muted">
+                {copy.switchToRegisterHint}{' '}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => switchMode('register')}
+                  className="underline underline-offset-4 hover:text-foreground"
                 >
-                  {copy.forgotPassword}
-                </a>
-              </div>
-            )}
-            {mode === 'login' && (
-              <label className="flex items-center gap-2 text-sm text-body-muted">
-                <input type="hidden" name="remember" value={remember ? 'on' : 'off'} />
-                <Checkbox
-                  checked={remember}
-                  onCheckedChange={(checked) => setRemember(checked === true)}
-                />
-                {copy.remember}
-              </label>
-            )}
-            {error !== null && (
-              <p role="alert" className="text-sm text-error">
-                {error}
+                  {copy.register}
+                </button>
               </p>
             )}
-            <Button type="submit" disabled={busy}>
-              {mode === 'register' ? (
-                <UserPlusIcon className="size-4" />
-              ) : (
-                <LogInIcon className="size-4" />
-              )}
-              {mode === 'register' ? copy.register : copy.login}
-            </Button>
-          </FieldGroup>
-          {mode === 'login' && registrationOpen && (
-            <p className="text-center text-sm text-body-muted">
-              {copy.switchToRegisterHint}{' '}
-              <button
-                type="button"
-                onClick={() => switchMode('register')}
-                className="underline underline-offset-4 hover:text-foreground"
-              >
-                {copy.register}
-              </button>
-            </p>
-          )}
-          {mode === 'register' && (
-            <p className="text-center text-sm text-body-muted">
-              {copy.switchToLoginHint}{' '}
-              <button
-                type="button"
-                onClick={() => switchMode('login')}
-                className="underline underline-offset-4 hover:text-foreground"
-              >
-                {copy.login}
-              </button>
-            </p>
-          )}
-        </form>
+            {mode === 'register' && (
+              <p className="text-center text-sm text-body-muted">
+                {copy.switchToLoginHint}{' '}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => switchMode('login')}
+                  className="underline underline-offset-4 hover:text-foreground"
+                >
+                  {copy.login}
+                </button>
+              </p>
+            )}
+          </form>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

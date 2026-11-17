@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AiyaClient } from '@/lib/core/client';
 import type { PostSummary } from '@/lib/core/contracts';
 import {
+  createSearchCompositionGuard,
   interleavePages,
   isSearchScope,
   loadSearchPage,
@@ -11,6 +12,53 @@ import {
   searchPath,
   SEARCH_PAGE_SIZE,
 } from '@/lib/search';
+
+describe('search input composition', () => {
+  const enter = { key: 'Enter', isComposing: false, keyCode: 13 };
+
+  it('blocks both explicit and implicit submits until the confirming Enter is released', () => {
+    const guard = createSearchCompositionGuard();
+    guard.start();
+    expect(guard.canSubmit()).toBe(false);
+    expect(guard.keyDown({ ...enter, isComposing: true })).toBe(false);
+    guard.end();
+    // An engine can dispatch submit after compositionend, before keyup.
+    expect(guard.canSubmit()).toBe(false);
+    guard.keyUp('Enter');
+    expect(guard.canSubmit()).toBe(true);
+    expect(guard.keyDown(enter)).toBe(true);
+  });
+
+  it('recognizes WebKit confirmation even after compositionend cleared isComposing', () => {
+    const guard = createSearchCompositionGuard();
+    guard.start();
+    guard.end();
+    expect(guard.keyDown({ ...enter, keyCode: 229 })).toBe(false);
+    expect(guard.canSubmit()).toBe(false);
+    guard.keyUp('Enter');
+    expect(guard.canSubmit()).toBe(true);
+  });
+
+  it('lets normal typing finish composition and then permits an explicit search button', () => {
+    const guard = createSearchCompositionGuard();
+    expect(guard.keyDown({ ...enter, key: 'a' })).toBe(false);
+    guard.start();
+    guard.end();
+    expect(guard.canSubmit()).toBe(true);
+    expect(guard.keyDown(enter)).toBe(true);
+    expect(guard.canSubmit()).toBe(true);
+  });
+
+  it('does not leave the explicit search button blocked when blur loses keyup', () => {
+    const guard = createSearchCompositionGuard();
+    guard.start();
+    guard.keyDown({ ...enter, isComposing: true });
+    guard.end();
+    expect(guard.canSubmit()).toBe(false);
+    guard.reset();
+    expect(guard.canSubmit()).toBe(true);
+  });
+});
 
 /** The helpers only ever read `id`; the rest of the contract is irrelevant. */
 const summary = (id: number): PostSummary => ({ id }) as unknown as PostSummary;

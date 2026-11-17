@@ -24,6 +24,7 @@ import {
   VideoIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
@@ -388,7 +389,7 @@ export function DownloadPanel({
     <button
       type="button"
       onClick={() => toggleSort(key)}
-      className="flex items-center gap-1 whitespace-nowrap hover:text-foreground"
+      className="flex items-center gap-1 whitespace-nowrap hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus-blue"
     >
       {label}
       {sort?.key === key ? (
@@ -411,17 +412,10 @@ export function DownloadPanel({
   const aria2Settings = (
     <Popover>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={`flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1.5 text-xs transition-colors ${
-            aria2.enabled
-              ? 'border-primary/60 bg-primary/5 text-foreground'
-              : 'border-border text-body-muted hover:text-foreground'
-          }`}
-        >
-          <SettingsIcon className="size-3.5" aria-hidden="true" />
+        <Button type="button" variant="outline" size="sm" aria-pressed={aria2.enabled}>
+          <SettingsIcon data-icon="inline-start" aria-hidden="true" />
           {copy.pushToClient}
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72">
         <div className="flex flex-col gap-3">
@@ -501,21 +495,25 @@ export function DownloadPanel({
               </h5>
               <div className="flex items-center gap-3">
                 {pushable && chosen.length > 0 && (
-                  <button
+                  <Button
                     type="button"
                     disabled={pending === `batch:${list.id}`}
                     onClick={() => void pushSelected(list)}
-                    className="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-60"
+                    size="sm"
                   >
                     {pending === `batch:${list.id}` ? (
-                      <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
+                      <LoaderCircleIcon
+                        className="animate-spin"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />
                     ) : (
-                      <SendIcon className="size-3.5" aria-hidden="true" />
+                      <SendIcon data-icon="inline-start" aria-hidden="true" />
                     )}
                     {chosen.length * list.price > 0
                       ? copy.pushSelectedWithCredits(chosen.length * list.price)
                       : copy.pushSelected}
-                  </button>
+                  </Button>
                 )}
                 {loggedIn && pushable && files.length > 0 && aria2Settings}
               </div>
@@ -565,7 +563,7 @@ export function DownloadPanel({
                         <td className="px-3 py-2.5 align-middle">
                           <span className="flex min-w-0 items-center gap-2">
                             <Icon className="size-4 flex-none text-body-muted" aria-hidden="true" />
-                            <span className="truncate text-foreground">{file.name}</span>
+                            <span className="break-all text-foreground">{file.name}</span>
                           </span>
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-right align-middle text-xs text-body-muted">
@@ -596,7 +594,7 @@ export function DownloadPanel({
                                     groups: the site-wide push switch turns
                                     download into push. Pan groups always
                                     navigate; their price lives in its column. */}
-                                <button
+                                <Button
                                   type="button"
                                   disabled={pending === key}
                                   title={pushOn ? copy.pushToClient : undefined}
@@ -605,23 +603,25 @@ export function DownloadPanel({
                                       ? pushRow(list.id, file.ref, file.name)
                                       : download(list, file.ref))
                                   }
-                                  className="flex items-center gap-1.5 whitespace-nowrap rounded bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-60"
+                                  size="sm"
                                 >
                                   {pending === key ? (
                                     <LoaderCircleIcon
-                                      className="size-3.5 animate-spin"
+                                      className="animate-spin"
+                                      data-icon="inline-start"
                                       aria-hidden="true"
                                     />
                                   ) : pushOn ? (
-                                    <SendIcon className="size-3.5" aria-hidden="true" />
+                                    <SendIcon data-icon="inline-start" aria-hidden="true" />
                                   ) : (
-                                    <DownloadIcon className="size-3.5" aria-hidden="true" />
+                                    <DownloadIcon data-icon="inline-start" aria-hidden="true" />
                                   )}
                                   {pushOn ? copy.push : copy.download}
-                                </button>
+                                </Button>
                               </span>
                               {failure !== undefined && (
                                 <span
+                                  role="alert"
                                   className={`text-xs ${failure === 'login' ? 'text-body-muted' : 'text-destructive'}`}
                                 >
                                   {failure === 'login'

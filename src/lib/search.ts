@@ -144,3 +144,35 @@ export async function loadSearchPage(
     },
   };
 }
+
+/**
+ * Enter confirming an IME candidate must not reach the form submit handler.
+ * Some engines end composition before keydown (229) or implicitly submit
+ * between keydown and keyup; keep that confirmation guarded until keyup.
+ */
+export function createSearchCompositionGuard() {
+  let composing = false;
+  let confirming = false;
+  return {
+    start: () => {
+      composing = true;
+      confirming = false;
+    },
+    end: () => {
+      composing = false;
+    },
+    reset: () => {
+      composing = false;
+      confirming = false;
+    },
+    canSubmit: () => !composing && !confirming,
+    keyDown: (event: Pick<KeyboardEvent, 'key' | 'isComposing' | 'keyCode'>) => {
+      if (event.key !== 'Enter') return false;
+      confirming = composing || event.isComposing || event.keyCode === 229;
+      return !confirming;
+    },
+    keyUp: (key: string) => {
+      if (key === 'Enter') confirming = false;
+    },
+  };
+}

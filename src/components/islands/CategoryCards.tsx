@@ -78,7 +78,7 @@ export function CategoryCard({ card, defaultCover, href }: CardProps) {
               <span className="truncate font-display text-xl font-semibold text-white">
                 {card.name}
               </span>
-              <span className="shrink-0 rounded bg-primary/90 px-1.5 py-px text-xs leading-4 text-primary-foreground">
+              <span className="shrink-0 rounded bg-primary px-1.5 py-px text-xs leading-4 text-primary-foreground">
                 {card.typeLabel}
               </span>
             </span>

@@ -1,6 +1,13 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import Lightbox from 'yet-another-react-lightbox';
 import { lightboxChrome, lightboxPlugins } from '@/lib/lightbox';
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyContent,
+} from '@/components/ui/empty';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import UnlockGate from '@/components/islands/UnlockGate';
@@ -61,25 +68,31 @@ export function ArticleBody({ post, locale }: { post: PostDetail; locale: Locale
 
   if (post.gated) {
     return (
-      <div className="rounded-lg border border-dashed border-border bg-surface px-6 py-8 text-center">
-        <p className="font-medium text-foreground">
-          {post.visibility === 'member' ? copy.posts.gatedMemberTitle : copy.posts.gatedLoginTitle}
-        </p>
-        <p className="mx-auto mt-1 max-w-md text-sm text-body-muted">
-          {post.visibility === 'member'
-            ? copy.posts.gatedMemberDescription
-            : copy.posts.gatedLoginDescription}
-        </p>
+      <Empty className="border border-dashed border-border bg-surface">
+        <EmptyHeader>
+          <EmptyTitle>
+            {post.visibility === 'member'
+              ? copy.posts.gatedMemberTitle
+              : copy.posts.gatedLoginTitle}
+          </EmptyTitle>
+          <EmptyDescription>
+            {post.visibility === 'member'
+              ? copy.posts.gatedMemberDescription
+              : copy.posts.gatedLoginDescription}
+          </EmptyDescription>
+        </EmptyHeader>
         {post.visibility === 'login' && (
-          <button
-            type="button"
-            className="mt-4 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-            onClick={() => window.dispatchEvent(new CustomEvent('aiya:open-auth'))}
-          >
-            {copy.shell.login}
-          </button>
+          <EmptyContent>
+            <Button
+              type="button"
+              size="touch"
+              onClick={() => window.dispatchEvent(new CustomEvent('aiya:open-auth'))}
+            >
+              {copy.shell.login}
+            </Button>
+          </EmptyContent>
         )}
-      </div>
+      </Empty>
     );
   }
 

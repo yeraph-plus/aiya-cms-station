@@ -1,4 +1,4 @@
-import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 
 import {
   ChevronDownIcon,
@@ -35,12 +35,16 @@ import RichEditor, {
 } from '@/components/islands/user-center/RichEditor';
 import { apiErrorCopy, toastApiError } from '@/lib/feedback';
 import { t, type Locale } from '@/lib/i18n';
-import { mediaGridClass, mediaGridLayout } from '@/lib/channels';
+import MediaGallery from '@/components/islands/MediaGallery';
+import { createReplyReader, emptyReplyCache, type ReplyCache } from '@/lib/community-replies';
 import type { FeedThread, FeedReply } from '@/lib/community';
 import type { Pagination } from '@/lib/core/contracts';
 import { htmlHasContent } from '@/lib/content';
 import { displayDate } from '@/lib/format';
 import { useInfiniteScroll } from '@/lib/use-infinite-scroll';
+import { useFeedLoader } from '@/lib/use-feed-loader';
+import { appendUnique } from '@/lib/feed-loader';
+import { readCommunityFeed, type CommunityFilter } from '@/lib/community-feed';
 import { uploadImage } from '@/lib/upload';
 
 type PageMeta = Pick<Pagination, 'page' | 'totalPages' | 'hasNext' | 'hasPrevious'>;
@@ -65,78 +69,7 @@ interface Props {
   timezone?: string;
 }
 
-type Sort = 'last_activity' | 'newest';
-
-interface ReplyCache {
-  items: FeedReply[];
-  page: number;
-  hasNext: boolean;
-  loading: boolean;
-  loaded: boolean;
-}
-
-/** Thread/reply image area: ~70% of the column on desktop, full width on
- *  mobile, in the shared count-aware grid (lib/channels mediaGridLayout — the
- *  channel mirror renders from the same geometry). One image rides its own
- *  ratio so long screenshots show whole; 2/3/4 split the half-width board;
- *  5+ is the nine-cell 九宫格, and a longer album collapses into the ninth
- *  tile's +N cover (every image still rides the lightbox). Clicking an image
- *  opens the lightbox at that index (caller supplies the shared gallery). */
-function ImageGrid({
-  images,
-  onOpen,
-}: {
-  images: FeedThread['images'];
-  onOpen?: (index: number) => void;
-}) {
-  if (images.length === 0) return null;
-  const { shown, leadSpan } = mediaGridLayout(images.length);
-  const overflow = images.length - shown;
-  return (
-    <div className="w-full sm:w-[68%]">
-      <div
-        className={`grid gap-0.5 overflow-hidden rounded-lg border border-border ${mediaGridClass(images.length)}`}
-      >
-        {images.slice(0, shown).map((img, index) => {
-          const layout =
-            shown === 1
-              ? 'block h-auto w-full'
-              : `block h-full w-full object-cover${leadSpan && index === 0 ? ' row-span-2' : ''}`;
-          const tile = (
-            <img
-              src={img.url}
-              width={img.width ?? undefined}
-              height={img.height ?? undefined}
-              alt={img.alt || ''}
-              loading="lazy"
-              decoding="async"
-              onClick={onOpen ? () => onOpen(index) : undefined}
-              className={`${onOpen ? 'cursor-zoom-in ' : ''}${layout}`}
-            />
-          );
-          return (
-            <Fragment key={img.url + index}>
-              {overflow > 0 && index === shown - 1 ? (
-                <div className="relative">
-                  {tile}
-                  {/* The board shows nine tiles; the tail rides the lightbox only. */}
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 flex items-center justify-center bg-scrim-modal text-base font-medium text-white"
-                  >
-                    +{overflow}
-                  </span>
-                </div>
-              ) : (
-                tile
-              )}
-            </Fragment>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+type Sort = CommunityFilter['sort'];
 
 class FeedErrorBoundary extends React.Component<
   { children: React.ReactNode; locale: Locale },
@@ -205,7 +138,6 @@ function CommunityFeedInner({
    * switching itself happens through the server-rendered rail links. */
   const board = initialBoard;
   const [sort, setSort] = useState<Sort>('last_activity');
-  const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [title, setTitle] = useState('');
   /** Reply drafts hold editor HTML; images ride the attachment strip and
@@ -238,130 +170,63 @@ function CommunityFeedInner({
   const searchTimer = useRef<number | null>(null);
   /** The thread whose like toggle is in flight (one at a time per card). */
   const [likeBusyId, setLikeBusyId] = useState<number | null>(null);
-  /** Monotonic guard for feed mutations — responses of superseded requests
-   *  (page fetch or auto-append) are dropped instead of applied. */
-  const feedSeq = useRef(0);
-  /** Single-flight slot the fresh fetch and the auto-append share. The
-   *  append bumps the sequence once it starts, so an unsupervised refresh
-   *  racing it would have its response dropped and the stale page-2 shape
-   *  would win (sort/search clicks visibly ignored). While one runs, the
-   *  other queues here — newest click wins the slot. */
-  const busyRef = useRef(false);
-  const queuedFetch = useRef<{ board: string; sort: Sort; q: string } | null>(null);
   const stateRef = useRef({ threads, pagination, board, sort, search });
   stateRef.current = { threads, pagination, board, sort, search };
+  const desiredRef = useRef<CommunityFilter>({ board, sort, q: search });
+  const committedRef = useRef<CommunityFilter>({ board, sort, q: search });
+  const paginationRef = useRef(pagination);
+  paginationRef.current = pagination;
+  const { loading, failed, run, retry, blocked } = useFeedLoader({
+    request: readCommunityFeed,
+    commit: (intent, result) => {
+      setThreads((previous) =>
+        intent.mode === 'append'
+          ? appendUnique(previous, result.items, (item) => item.id)
+          : result.items,
+      );
+      paginationRef.current = result.pagination;
+      setPagination(result.pagination);
+      committedRef.current = { board: intent.board, sort: intent.sort, q: intent.q };
+      if (intent.mode === 'append') rearm(true);
+    },
+  });
 
-  const fetchFeed = useCallback(async (board: string, sort: Sort, q: string) => {
-    if (busyRef.current) {
-      queuedFetch.current = { board, sort, q };
-      return;
-    }
-    busyRef.current = true;
-    // Sequence guard: a slower older response (board/sort/search/append race)
-    // must never overwrite the newest feed state.
-    const seq = ++feedSeq.current;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (board) params.set('board', board);
-      if (sort !== 'last_activity') params.set('sort', sort);
-      if (q) params.set('q', q);
-      const response = await fetch(`/api/discussions/${params.size ? `?${params}` : ''}`);
-      const json = (await response.json().catch(() => null)) as {
-        ok?: boolean;
-        items?: FeedThread[];
-        pagination?: PageMeta;
-      } | null;
-      if (seq !== feedSeq.current) return;
-      if (json?.ok && json.items && json.pagination) {
-        setThreads(json.items);
-        setPagination(json.pagination);
-      }
-    } finally {
-      busyRef.current = false;
-      const queued = queuedFetch.current;
-      queuedFetch.current = null;
-      if (queued) {
-        // The click outranks the append that just finished: reload fresh.
-        void fetchFeed(queued.board, queued.sort, queued.q);
-      } else if (seq === feedSeq.current) {
-        setLoading(false);
-      }
-    }
-  }, []);
+  const fetchFeed = (board: string, sort: Sort, q: string) => {
+    if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
+    searchTimer.current = null;
+    return run({ board, sort, q, mode: 'replace', page: 1 });
+  };
 
-  /** Search box input: updates the field now, refetches debounced. Also the
-   *  entry point for tag clicks — the tag keyword rides into the box. */
+  /** The timer reads the latest intent; explicit sorting cancels it. */
   const onSearchInput = (value: string) => {
     setSearch(value);
-    if (searchTimer.current) window.clearTimeout(searchTimer.current);
+    desiredRef.current = { ...desiredRef.current, q: value };
+    if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
     searchTimer.current = window.setTimeout(() => {
-      void fetchFeed(stateRef.current.board, stateRef.current.sort, value);
+      const filter = desiredRef.current;
+      void fetchFeed(filter.board, filter.sort, filter.q);
     }, 400);
   };
 
   useEffect(
     () => () => {
-      if (searchTimer.current) window.clearTimeout(searchTimer.current);
+      if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
     },
     [],
   );
 
   const switchSort = (next: Sort) => {
-    if (next === stateRef.current.sort) return;
+    if (next === desiredRef.current.sort) return;
     setSort(next);
-    void fetchFeed(stateRef.current.board, next, stateRef.current.search);
+    desiredRef.current = { ...desiredRef.current, sort: next };
+    const filter = desiredRef.current;
+    void fetchFeed(filter.board, filter.sort, filter.q);
   };
 
-  /**
-   * Auto-append: sentinel observation and re-arm live in the shared hook;
-   * this island owns the fetch itself (single-flight + queue + sequence).
-   */
-  const appendNext = useCallback(() => {
-    if (busyRef.current) return;
-    const s = stateRef.current;
-    if (!s.pagination.hasNext) return;
-    busyRef.current = true;
-    const seq = ++feedSeq.current;
-    setLoading(true);
-    void (async () => {
-      let ok = false;
-      try {
-        const params = new URLSearchParams();
-        if (s.board) params.set('board', s.board);
-        if (s.sort !== 'last_activity') params.set('sort', s.sort);
-        if (s.search) params.set('q', s.search);
-        params.set('page', String(s.pagination.page + 1));
-        const response = await fetch(`/api/discussions/?${params}`);
-        const json = (await response.json().catch(() => null)) as {
-          ok?: boolean;
-          items?: FeedThread[];
-          pagination?: PageMeta;
-        } | null;
-        if (seq !== feedSeq.current) return;
-        if (json?.ok && json.items && json.pagination) {
-          ok = true;
-          setThreads((prev) => [...prev, ...(json.items ?? [])]);
-          setPagination(json.pagination);
-        }
-      } finally {
-        busyRef.current = false;
-        const queued = queuedFetch.current;
-        queuedFetch.current = null;
-        if (queued) {
-          // A board/sort/search click landed while this append was in
-          // flight — it queued through fetchFeed and is the authoritative
-          // next fetch (same drain as fetchFeed's own finally). Skip the
-          // re-arm: this append's page belongs to the superseded query.
-          void fetchFeed(queued.board, queued.sort, queued.q);
-        } else {
-          if (seq === feedSeq.current) setLoading(false);
-          rearm(ok);
-        }
-      }
-    })();
-  }, []);
-
+  const appendNext = () => {
+    if (blocked() || searchTimer.current !== null || !paginationRef.current.hasNext) return;
+    void run({ ...committedRef.current, mode: 'append', page: paginationRef.current.page + 1 });
+  };
   const { sentinelRef, rearm } = useInfiniteScroll({ enabled: true, start: appendNext });
 
   // ---------- composer ----------
@@ -419,86 +284,43 @@ function CommunityFeedInner({
   };
 
   // ---------- replies ----------
+  const replyReaders = useRef(new Map<number, ReturnType<typeof createReplyReader>>());
+  const replyRegionId = useId();
+  const replyReader = (threadId: number) => {
+    let reader = replyReaders.current.get(threadId);
+    if (!reader) {
+      reader = createReplyReader(threadId, (change) => {
+        setReplies((previous) => ({
+          ...previous,
+          [threadId]: change(previous[threadId] ?? emptyReplyCache()),
+        }));
+      });
+      replyReaders.current.set(threadId, reader);
+    }
+    return reader;
+  };
+  useEffect(
+    () => () => {
+      for (const reader of replyReaders.current.values()) reader.cancel();
+    },
+    [],
+  );
+
   const toggleReplies = (thread: FeedThread) => {
     const open = !!expanded[thread.id];
-    setExpanded((prev) => ({ ...prev, [thread.id]: !open }));
+    setExpanded((previous) => ({ ...previous, [thread.id]: !open }));
     if (open || replies[thread.id]?.loaded) return;
-    setReplies((prev) => ({
-      ...prev,
-      [thread.id]: { items: [], page: 0, hasNext: false, loading: true, loaded: false },
-    }));
-    void (async () => {
-      try {
-        const response = await fetch(`/api/discussions/${thread.id}/replies/?page=1`);
-        const json = (await response.json().catch(() => null)) as {
-          ok?: boolean;
-          items?: FeedReply[];
-          pagination?: PageMeta;
-        } | null;
-        setReplies((prev) => ({
-          ...prev,
-          [thread.id]: {
-            items: json?.items ?? [],
-            page: 1,
-            hasNext: json?.pagination?.hasNext ?? false,
-            loading: false,
-            loaded: true,
-          },
-        }));
-      } catch {
-        // A dead network must not park the row spinner; the shape matches
-        // the failed-response path and the toast carries the reason.
-        setReplies((prev) => ({
-          ...prev,
-          [thread.id]: {
-            items: [],
-            page: 1,
-            hasNext: false,
-            loading: false,
-            loaded: true,
-          },
-        }));
-        toastApiError(null, locale);
-      }
-    })();
+    const reader = replyReader(thread.id);
+    if (!reader.blocked()) void reader.run(1);
   };
 
-  /** 加载更多: reveal the already-fetched replies beyond the first five and
-   *  pull the next page when the backend window (50/page) has more. */
+  /** Reveal the cached tail, then request only the next uncommitted page. */
   const loadMoreReplies = (threadId: number) => {
-    setRevealAll((prev) => ({ ...prev, [threadId]: true }));
+    setRevealAll((previous) => ({ ...previous, [threadId]: true }));
     const cache = replies[threadId];
-    if (!cache || !cache.hasNext || cache.loading) return;
-    setReplies((prev) => ({ ...prev, [threadId]: { ...cache, loading: true } }));
-    void (async () => {
-      try {
-        const response = await fetch(
-          `/api/discussions/${threadId}/replies/?page=${cache.page + 1}`,
-        );
-        const json = (await response.json().catch(() => null)) as {
-          ok?: boolean;
-          items?: FeedReply[];
-          pagination?: PageMeta;
-        } | null;
-        setReplies((prev) => ({
-          ...prev,
-          [threadId]: {
-            items: [...cache.items, ...(json?.items ?? [])],
-            page: cache.page + 1,
-            hasNext: json?.pagination?.hasNext ?? false,
-            loading: false,
-            loaded: true,
-          },
-        }));
-      } catch {
-        // Keep the already-loaded page and the button alive for a retry.
-        setReplies((prev) => ({
-          ...prev,
-          [threadId]: { ...cache, loading: false },
-        }));
-        toastApiError(null, locale);
-      }
-    })();
+    const reader = replyReader(threadId);
+    if (!cache?.hasNext || reader.blocked()) return;
+    void reader.run(cache.page + 1);
   };
 
   /** Reply editor has content when its HTML carries text or attachments. */
@@ -551,17 +373,13 @@ function CommunityFeedInner({
             item.id === thread.id ? { ...item, replies: item.replies + 1 } : item,
           ),
         );
-        const cache = replies[thread.id];
-        setReplies((prev) => ({
-          ...prev,
-          [thread.id]: {
-            items: [...(cache?.items ?? []), json.reply as FeedReply],
-            page: cache?.page ?? 1,
-            hasNext: cache?.hasNext ?? false,
-            loading: false,
-            loaded: true,
-          },
-        }));
+        setReplies((previous) => {
+          const cache = previous[thread.id] ?? emptyReplyCache();
+          return {
+            ...previous,
+            [thread.id]: { ...cache, items: [...cache.items, json.reply as FeedReply] },
+          };
+        });
       } else {
         toastApiError(json?.code ?? null, locale);
       }
@@ -764,6 +582,7 @@ function CommunityFeedInner({
 
       {/* Feed */}
       <div
+        aria-busy={loading}
         className={
           loading
             ? 'mt-3 flex flex-col gap-4 opacity-60 transition-opacity'
@@ -787,16 +606,18 @@ function CommunityFeedInner({
                   className="size-8 text-sm sm:size-10 sm:text-base"
                 />
                 <div className="min-w-0 flex-1">
-                  <span className="text-sm font-medium text-foreground sm:text-base">
+                  <span className="break-words text-sm font-medium text-foreground sm:text-base">
                     {thread.author.name}
                   </span>
-                  <div className="mt-0.5 flex items-center gap-2 text-xs text-body-muted">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-body-muted">
                     {thread.board && (
                       <span className="rounded-full bg-secondary px-1.5 py-px text-2xs text-body-muted">
                         {thread.board.name}
                       </span>
                     )}
-                    <span>{displayDate(thread.publishedAt, locale, timezone)}</span>
+                    <time dateTime={thread.publishedAt}>
+                      {displayDate(thread.publishedAt, locale, timezone)}
+                    </time>
                   </div>
                 </div>
               </div>
@@ -821,9 +642,9 @@ function CommunityFeedInner({
               ) : (
                 <div className="px-3 pb-3 sm:px-4 sm:pb-4 sm:pl-[68px]">
                   {thread.title !== '' && (
-                    <h2 className="mt-2 font-display text-sm font-semibold leading-snug text-foreground">
+                    <h3 className="mt-2 break-words font-display text-base font-medium leading-snug text-foreground">
                       {thread.title}
-                    </h2>
+                    </h3>
                   )}
                   {thread.tags.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -846,8 +667,10 @@ function CommunityFeedInner({
                   />
                   {thread.images.length > 0 && (
                     <div className="mt-2.5">
-                      <ImageGrid
+                      <MediaGallery
                         images={thread.images}
+                        locale={locale}
+                        className="w-full sm:w-[68%]"
                         onOpen={(index) => openLightbox(thread.images, index)}
                       />
                     </div>
@@ -862,10 +685,13 @@ function CommunityFeedInner({
                   type="button"
                   className="-ml-1 inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 transition-colors hover:bg-secondary hover:text-foreground"
                   aria-expanded={open}
+                  id={`${replyRegionId}-${thread.id}-toggle`}
+                  aria-controls={`${replyRegionId}-${thread.id}-replies`}
+                  aria-label={`${open ? copy.collapseReplies : copy.repliesTitle}${thread.replies > 0 ? ` ${thread.replies}` : ''} · ${thread.title || thread.author.name}`}
                   onClick={() => toggleReplies(thread)}
                 >
                   <MessageSquareIcon className="size-3.5" aria-hidden="true" />
-                  {copy.repliesTitle}
+                  {open ? copy.collapseReplies : copy.repliesTitle}
                   {thread.replies > 0 && <span className="tabular-nums">{thread.replies}</span>}
                   <ChevronDownIcon
                     className={`size-3.5 transition-transform ${open ? 'rotate-180' : ''}`}
@@ -926,10 +752,27 @@ function CommunityFeedInner({
               </div>
 
               {open && (
-                <div className="px-3 py-3 sm:px-4">
-                  {!cache?.loaded ? (
-                    <Spinner label={copy.loading} />
-                  ) : (
+                <section
+                  id={`${replyRegionId}-${thread.id}-replies`}
+                  aria-labelledby={`${replyRegionId}-${thread.id}-toggle`}
+                  className="px-3 py-3 sm:px-4"
+                >
+                  {!cache?.loaded && cache?.failedPage == null && <Spinner label={copy.loading} />}
+                  {cache?.failedPage != null && (
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                      <p role="alert" className="text-sm text-error">
+                        {copy.repliesLoadFailed}
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void replyReader(thread.id).retry()}
+                      >
+                        {t(locale).common.retry}
+                      </Button>
+                    </div>
+                  )}
+                  {cache?.loaded && (
                     <>
                       {cache.items.length === 0 && (
                         <p className="py-2 text-xs text-body-muted">{copy.repliesEmpty}</p>
@@ -944,11 +787,13 @@ function CommunityFeedInner({
                                 className="size-9 text-sm"
                               />
                               <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2 text-xs text-body-muted">
-                                  <span className="font-medium text-foreground">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-body-muted">
+                                  <span className="min-w-0 break-words font-medium text-foreground">
                                     {reply.author.name}
                                   </span>
-                                  <span>{displayDate(reply.publishedAt, locale, timezone)}</span>
+                                  <time dateTime={reply.publishedAt}>
+                                    {displayDate(reply.publishedAt, locale, timezone)}
+                                  </time>
                                   {reply.canDelete && (
                                     <ConfirmPopover
                                       text={copy.deleteConfirmDesc}
@@ -973,8 +818,10 @@ function CommunityFeedInner({
                                   />
                                   {reply.images.length > 0 && (
                                     <div className="mt-1.5">
-                                      <ImageGrid
+                                      <MediaGallery
                                         images={reply.images}
+                                        locale={locale}
+                                        className="w-full sm:w-[68%]"
                                         onOpen={(index) => openLightbox(reply.images, index)}
                                       />
                                     </div>
@@ -985,19 +832,23 @@ function CommunityFeedInner({
                           ),
                         )}
                       </ul>
-                      {(revealAll[thread.id]
-                        ? cache.hasNext
-                        : cache.items.length > 5 || cache.hasNext) && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="mt-2 w-full"
-                          disabled={cache.loading}
-                          onClick={() => loadMoreReplies(thread.id)}
-                        >
-                          {cache.loading ? <Spinner label={copy.loading} /> : copy.loadMore}
-                        </Button>
-                      )}
+                      {cache.failedPage === null &&
+                        (revealAll[thread.id]
+                          ? cache.hasNext
+                          : cache.items.length > 5 || cache.hasNext) && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="mt-2 w-full"
+                            disabled={cache.loading}
+                            onClick={() => loadMoreReplies(thread.id)}
+                          >
+                            {cache.loading && (
+                              <LoaderCircleIcon className="animate-spin" aria-hidden="true" />
+                            )}
+                            {copy.loadMore}
+                          </Button>
+                        )}
                       {/* Separate composer: the visitor's own identity on the
                           left, the shared Tiptap editor + attachment strip on
                           the right — same experience as the feed composer. */}
@@ -1058,7 +909,7 @@ function CommunityFeedInner({
                       )}
                     </>
                   )}
-                </div>
+                </section>
               )}
             </Card>
           );
@@ -1066,14 +917,26 @@ function CommunityFeedInner({
         {threads.length === 0 && <EmptyNote className="px-6 py-8">{copy.listEmpty}</EmptyNote>}
       </div>
 
-      {/* Auto-load footer: spinner while appending, end marker when done. */}
-      <div ref={sentinelRef} aria-hidden="true" className="py-6 text-center">
+      {failed && searchTimer.current === null && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-error">
+            {copy.feedLoadFailed}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void retry()}>
+            {t(locale).common.retry}
+          </Button>
+        </div>
+      )}
+      <div className="py-6 text-center">
         {loading ? (
           <Spinner label={copy.loading} />
         ) : (
-          !pagination.hasNext && <span className="text-xs text-body-muted">{copy.noMore}</span>
+          !failed &&
+          !pagination.hasNext &&
+          threads.length > 0 && <span className="text-xs text-body-muted">{copy.noMore}</span>
         )}
       </div>
+      <div ref={sentinelRef} aria-hidden="true" />
 
       {/* Shared image lightbox: zoom + counter (counter only for galleries).
           Viewer.js-like defaults — natural size when it fits, slight downscale

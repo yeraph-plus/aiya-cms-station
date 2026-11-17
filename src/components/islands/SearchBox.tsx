@@ -10,12 +10,18 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
 import { t, type Locale } from '@/lib/i18n';
-import { searchHref, SEARCH_SCOPES, type SearchScope } from '@/lib/search';
+import {
+  createSearchCompositionGuard,
+  searchHref,
+  SEARCH_SCOPES,
+  type SearchScope,
+} from '@/lib/search';
 
 export interface SearchBoxProps {
   locale: Locale;
@@ -49,6 +55,7 @@ export default function SearchBox({
   const copy = t(locale);
   const [key, setKey] = useState(value);
   const [nextScope, setNextScope] = useState<SearchScope>(scope);
+  const [composition] = useState(createSearchCompositionGuard);
   const scopeLabels: Record<SearchScope, string> = {
     all: copy.search.scopeAll,
     post: copy.search.scopePost,
@@ -57,6 +64,7 @@ export default function SearchBox({
   };
 
   const submit = (keyword: string, target: SearchScope) => {
+    if (!composition.canSubmit()) return;
     const normalized = keyword.trim();
     if (normalized === '') return;
     window.location.href = searchHref(normalized, target);
@@ -91,11 +99,13 @@ export default function SearchBox({
               <SelectValue />
             </SelectTrigger>
             <SelectContent position="popper" align="start">
-              {SEARCH_SCOPES.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {scopeLabels[item]}
-                </SelectItem>
-              ))}
+              <SelectGroup>
+                {SEARCH_SCOPES.map((item) => (
+                  <SelectItem key={item} value={item}>
+                    {scopeLabels[item]}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             </SelectContent>
           </Select>
         </InputGroupAddon>
@@ -104,6 +114,10 @@ export default function SearchBox({
           name="q"
           value={key}
           onChange={(event) => setKey(event.target.value)}
+          onCompositionStart={composition.start}
+          onCompositionEnd={composition.end}
+          onBlur={composition.reset}
+          onKeyUp={(event) => composition.keyUp(event.key)}
           // text-sm pins the keyword to the scope trigger's size (the Input
           // part would fall back to text-base below md and outgrow it).
           className="text-sm"
@@ -112,6 +126,7 @@ export default function SearchBox({
           // the case browsers may decline to submit on Enter.
           onKeyDown={(event) => {
             if (event.key !== 'Enter') return;
+            if (!composition.keyDown(event.nativeEvent)) return;
             event.preventDefault();
             submit(key, nextScope);
           }}

@@ -70,19 +70,22 @@ function Stars({ score, label }: { score: number | null; label: string }) {
 /** Row 1 + 2 + 3 of the card info block; shared by both layouts. Both modes
     lock their height: list mode pins the whole card to one fixed height and
     clips, card view reserves the text rows (title two lines everywhere;
-    excerpt one line on phones, two from sm up — each row holds its slot
+    excerpt two lines at every width — each row holds its slot
     even when empty) and keeps the meta row to a single clipped line —
     every card in a row ends at the same baseline. */
 function CardInfo({
   item,
   vertical,
   locale,
+  headingLevel,
 }: {
   item: PostSummary;
   vertical: boolean;
   locale: Locale;
+  headingLevel: 2 | 3;
 }) {
   const copy = t(locale);
+  const Heading = headingLevel === 3 ? 'h3' : 'h2';
   const badge = (label: string, icon: React.ReactNode, cls: string) => (
     <span
       className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-px text-xs leading-none ${cls}`}
@@ -145,20 +148,19 @@ function CardInfo({
       {/* Row 1: badges + title. Card view wraps the title at a size one step
           above the excerpt; list mode stays a single truncated line led by
           every category name. */}
-      <h2
-        className={`flex min-w-0 items-center gap-x-1.5 font-display font-medium text-foreground group-hover:text-primary ${
+      <Heading
+        className={`flex min-w-0 gap-x-1.5 font-display font-medium text-foreground group-hover:text-primary ${
           vertical
-            ? 'min-h-12 flex-wrap gap-y-1 text-base'
-            : 'text-base flex-nowrap overflow-hidden'
+            ? 'min-h-12 items-start flex-wrap gap-y-1 text-base'
+            : 'text-base items-center flex-nowrap overflow-hidden'
         }`}
       >
         {badges}
-        {!vertical &&
-          item.categories.map((c) => (
-            <span key={c.slug} className="shrink-0 text-xs font-normal text-body-muted">
-              {c.name}
-            </span>
-          ))}
+        {!vertical && item.categories.length > 0 && (
+          <span className="max-w-1/3 shrink-0 truncate text-xs font-normal text-body-muted">
+            {item.categories.map((category) => category.name).join(' / ')}
+          </span>
+        )}
         <span
           className={`min-w-0 ${vertical ? 'line-clamp-2' : 'truncate'} ${
             item.title === '' ? 'text-body-muted font-normal' : ''
@@ -166,7 +168,7 @@ function CardInfo({
         >
           {item.title === '' ? copy.posts.untitled : item.title}
         </span>
-      </h2>
+      </Heading>
       {/* Row 1.5 (card view only): every category, on its own line. */}
       {vertical && item.categories.length > 0 && (
         <p className="flex flex-wrap gap-x-1.5 text-xs font-normal text-body-muted">
@@ -228,11 +230,13 @@ export function FeedCard({
   vertical,
   locale,
   enter = false,
+  headingLevel = 2,
 }: {
   item: PostSummary;
   vertical: boolean;
   locale: Locale;
   enter?: boolean;
+  headingLevel?: 2 | 3;
 }) {
   // The backend always resolves a card image (default placeholder included)
   // — the front end adds no fallback of its own.
@@ -282,7 +286,7 @@ export function FeedCard({
             />
           ))}
         <div className={`flex min-w-0 flex-1 flex-col gap-1.5 ${vertical ? 'p-4' : 'p-4 sm:p-5'}`}>
-          <CardInfo item={item} vertical={vertical} locale={locale} />
+          <CardInfo item={item} vertical={vertical} locale={locale} headingLevel={headingLevel} />
         </div>
       </a>
     </Card>
