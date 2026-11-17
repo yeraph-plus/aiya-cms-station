@@ -17,6 +17,7 @@ interface RunInit {
   method?: string;
   accept?: string;
   nextHeaders?: Record<string, string>;
+  nextStatus?: number;
 }
 
 /** Drives the real middleware with a minimal APIContext stand-in. */
@@ -40,7 +41,7 @@ function run(rawPath: string, init: RunInit = {}) {
   const next = async (): Promise<Response> => {
     nextCalls += 1;
     return new Response('<html>page</html>', {
-      status: 200,
+      status: init.nextStatus ?? 200,
       headers: { 'Content-Type': 'text/html; charset=utf-8', ...init.nextHeaders },
     });
   };
@@ -210,9 +211,10 @@ describe('response baseline', () => {
     const sitemap = await run('/sitemap.xml').response;
     expect(sitemap.headers.get('Cache-Control')).toBe('public, max-age=300');
 
-    const empty = await run('/sitemap.xml', { nextHeaders: { 'X-Aiya-Sitemap-Empty': '1' } })
-      .response;
+    const shard = await run('/sitemaps/posts-51.xml').response;
+    expect(shard.headers.get('Cache-Control')).toBe('public, max-age=300');
+
+    const empty = await run('/sitemap.xml', { nextStatus: 503 }).response;
     expect(empty.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(empty.headers.has('X-Aiya-Sitemap-Empty')).toBe(false);
   });
 });

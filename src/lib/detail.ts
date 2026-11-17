@@ -93,7 +93,9 @@ export async function loadDetail(kind: DetailKind, client: AiyaClient, site: Sit
       client.downloads(detail.data.id).catch(() => null),
     ]);
     const authorProfile = detail.data.author.slug
-      ? await client.profile(detail.data.author.slug).catch(() => null)
+      ? await Promise.resolve()
+          .then(() => client.profile(detail.data.author.slug))
+          .catch(() => null)
       : null;
     return {
       post: cloakPostDetail(detail.data),
@@ -123,7 +125,9 @@ export async function loadDetail(kind: DetailKind, client: AiyaClient, site: Sit
     client.discussionBoards().catch(() => null),
   ]);
   const authorProfile = detail.data.author.slug
-    ? await client.profile(detail.data.author.slug).catch(() => null)
+    ? await Promise.resolve()
+        .then(() => client.profile(detail.data.author.slug))
+        .catch(() => null)
     : null;
   return {
     post: cloakPostDetail(detail.data),

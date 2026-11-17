@@ -8,11 +8,11 @@ import { sanitizeCommentHtml } from '@/lib/content';
  * HttpOnly cookie. Answers carry front-end status codes, never payloads.
  * Avatar URLs are rewritten here — the browser bundle cannot know the WP
  * origin, so client-side rewriting is a no-op and pages fetched beyond the
- * SSR window would leak the upstream host. The GET rides the anonymous
- * client even with a session: approved rows only, the bearer must not
- * widen the result set.
+ * SSR window would leak the upstream host. GET keeps the viewer's bearer
+ * for login/member-only articles. The backend fixes the query to approved
+ * comments regardless of the viewer's role.
  */
-export const GET = defineProxy({ client: 'server' }, async ({ client, params, url }) => {
+export const GET = defineProxy({}, async ({ client, params, url }) => {
   const id = Number(params.id);
   if (!Number.isInteger(id) || id < 1) return jsonResponse({ ok: false }, 400);
   const pageNum = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);

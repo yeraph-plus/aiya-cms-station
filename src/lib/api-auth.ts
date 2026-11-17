@@ -167,8 +167,7 @@ export interface ProxyOptions {
   /** Feed the client the visitor's NSFW soft switch (the PostLoop feed). */
   nsfw?: boolean;
   /** Always the anonymous read client, even with a session cookie — for
-      reads whose result set must not widen behind the visitor's bearer
-      (the comments list reads approved rows only). */
+      reads explicitly independent of viewer permissions. */
   client?: 'server';
 }
 

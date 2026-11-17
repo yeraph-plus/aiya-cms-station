@@ -76,6 +76,7 @@ SEO）、路由与请求器（pages/ → loadPage → HTTP 状态）全归 Astro
 
 ### 详情页约定
 
+- 作者简介为可选补充资料；资料路由参数校验失败或上游读取失败时简介留空，正文与评论继续渲染。
 - 评论关闭（后端 `commentsOpen=false`）时评论区渲染禁用态而非隐藏；锁文/门禁
   正文为空时评论一并隐藏（WP 语义：锁文评论读取 404）；密码解锁不落
   cookie——解锁响应即解锁后的完整详情，`UnlockGate` 把 HTML 上抛给
@@ -88,7 +89,7 @@ part-button`），剪贴板零件由正文零件的 effect 绑定复制按钮；
   已绑监听），气泡内容与 `ui/popover` 同料。
 - **详情三壳岛**（`islands/detail/`）：`PostDetail`/`ResourceDetail` 两栏
   （左正文、右侧栏作者卡/附件/相关文章），`PageDetail` 全宽；零件全部拆进
-  `detail/parts.tsx`，壳负责组装，hydration 边界只在壳上。SSR 页只做取数 +
+  `detail/` 内的头部、正文、下载、侧栏与评论模块，`parts.tsx` 只转出公共入口；壳负责组装，hydration 边界只在壳上。列表展示拆为卡片、筛选控件与页码组件，`PostLoop` 持有请求与导航状态。SSR 页只做取数 +
   SEO 头，`loadPage` 把 /site 载荷传进取数闭包。
 - **恒 hero 头部**：后端 PostPresenter 的 featured 解析链保证该字段恒有值
   （文章特色图 → 站点兜底封面，同走裁剪管线）。ArticleHeader 单一 hero 结构
@@ -146,16 +147,18 @@ part-button`），剪贴板零件由正文零件的 effect 绑定复制按钮；
 
 - **认证**：令牌只在 HttpOnly cookie；认证/用户/评论写操作走同源代理
   （`/api/*`）。**代理错误契约**：所有失败响应为 `{ok:false, code?}`
-  （code = 契约信封机器码 `aiya_*`，login/register 另带前端文案 message）。
+  （code = 契约信封机器码 `aiya_*`，login/register 另带前端文案 message）。评论读取保留
+  当前会话以通过文章可见性门禁；审核范围由后端固定为已审核评论。
 - **错误文案**：`apiErrorCopy(error, locale)`（`lib/feedback`）为全站唯一
   出口；后端 message 永不透出。错误码字典在 `lib/i18n/dictionaries/*`，新增
   后端错误码时四个字典同步补齐（`tests/i18n.test.ts` 执法）。
-- **SEO**：后端不可达时整站失败闭锁（robots 全禁、sitemap 空 urlset、门禁页
+- **SEO**：后端不可达时整站失败闭锁（robots 全禁、sitemap 返回 503 空 XML 且不缓存、门禁页
   noindex）；筛选/搜索态 noindex，分类归档可索引。标签无独立归档路由——
   标签云页取消的拍板把标签过滤落在列表页 `?tag=` 参数态（同为筛选态
   noindex），`refHref(term)` 按标记的 taxonomy 分流：category →
   `/categories/{slug}/`、tag 词汇 → `/posts/?tag={slug}`；
   canonical 由 href 构造器生成；结构化数据经 `lib/seo.ts`。
+- **Sitemap**：`/sitemap.xml` 是索引，按每页 100 条内容列出 `/sitemaps/{posts|resources|pages}-{page}.xml`，另含 `/sitemaps/archives.xml`（固定入口、三类分类并集、社区板块）。作者主页随所属内容子文件收录并在文件内去重；仅收录可服务的作者别名。索引只读取三类总数，内容子文件只读取一页；所有查询匿名且无访客筛选。成功 XML 在进程内缓存 300 秒，命中时携 Age 保留剩余客户端缓存时长（最多 64 份，同键并发合并、最多 8 个冷加载），响应不携带会话；失败不缓存、不返回部分清单，也不以过期成功内容兜底；探活不可用时绕过 XML 缓存返回 503。索引/子文件均遵守 50000 项、50 MB 的协议上限，超限返回 503。分页为短时缓存下的实时列表，发布/删除期间可暂有跨页重复或遗漏，下次过期重建自然收敛。
 - **保留 slug**：首段 `page`、`me`（`/profile/me/`，显式 404）、`board` 为
   路由保留字——内容 slug 撞上时永远落到兜底重定向而非内容。
 - **`/site` 携带 shell 配置**（源自后端 Frontend 设置页）：`favicon` 接管

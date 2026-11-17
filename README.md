@@ -37,6 +37,41 @@ Ports: dev is fixed to **4399**, the built artifact (`npm start`) to **4321**;
 both can run in parallel. `npm start` pre-checks both loopback stacks and
 refuses to start with a reason if a port is taken.
 
+### Local HTTP integration
+
+With local WordPress and this frontend running, the backend's
+`tests/Integration/http.mjs` runner can include this repository's real HTTP
+checks by setting `AIYA_TEST_FRONT_URL=http://localhost:4399`. Its fixture
+protocol is documented in that runner's adjacent README. It creates and
+cleans disposable accounts/posts; this repository consumes only public
+fixture metadata and disposable login credentials on stdin.
+
+`npm run test:integration` runs that consumer directly with the same JSON
+on stdin. It checks the real login/HttpOnly cookie, login/member-only SSR,
+authenticated later comment pages, approved counts, moderation, guest
+denial and logout. Only loopback origins are accepted. These HTTP checks
+do not verify browser hydration or clicking; repeat pagination in a browser
+when UI acceptance is required.
+
+### Sitemap
+
+`/sitemap.xml` serves an index. `/sitemaps/archives.xml` lists the fixed
+entry points, categories and community boards; content is split into
+`/sitemaps/{posts|resources|pages}-{page}.xml`, 100 content rows per file,
+with their author profiles deduplicated within each file. The index reads
+only three counts; each content file reads one backend page. There is no
+5000-item truncation.
+
+Public XML has a five-minute process cache (64 entries, shared in-flight
+loads, at most eight distinct cold loads). Cache hits carry `Age` so browser
+or proxy caches retain only the remaining window. Backend health is checked
+before serving cached XML. Failures return 503 with `Retry-After` and
+`no-store`; missing/invalid child files return 404. Publication/deletion
+may briefly move entries between cached pages; the next refresh converges.
+Sitemap protocol limits (50000 entries / 50 MB per XML file) fail closed
+instead of truncating. This uses the existing anonymous v1 contract and
+needs no additional environment variables.
+
 Server-side environment variables are read through `astro:env/server` and
 never reach the browser bundle. See `.env.example` for the annotated source:
 

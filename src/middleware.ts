@@ -93,18 +93,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   const response = await next();
-  // Crawler-facing endpoints are cheap to cache briefly (the sitemap walks
-  // up to hundreds of upstream list pages); everything else stays uncached
-  // until the public projection and its invalidation are designed. A
-  // transient empty sitemap (upstream hiccup mid-walk) must not be cached:
-  // the route marks it and the cache window is skipped.
-  const emptySitemap =
-    context.url.pathname === '/sitemap.xml' && response.headers.get('X-Aiya-Sitemap-Empty') === '1';
-  response.headers.delete('X-Aiya-Sitemap-Empty');
+  // Only public crawler documents get the short shared-cache window.
+  // Sitemap failures use non-200 status and never enter this branch.
   if (
     response.status === 200 &&
-    !emptySitemap &&
-    (context.url.pathname === '/sitemap.xml' || context.url.pathname === '/robots.txt')
+    (pathname === '/sitemap.xml' ||
+      pathname === '/robots.txt' ||
+      /^\/sitemaps\/(archives|(posts|resources|pages)-[1-9]\d{0,4})\.xml$/.test(pathname))
   ) {
     response.headers.set('Cache-Control', 'public, max-age=300');
   } else {
