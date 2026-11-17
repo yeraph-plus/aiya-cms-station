@@ -25,6 +25,8 @@ export function LoopPager({
   copy,
   onGoto,
   label,
+  compact = false,
+  loading = false,
 }: {
   pagination: PageMeta;
   page: number;
@@ -33,8 +35,51 @@ export function LoopPager({
   copy: Dictionary;
   onGoto: (page: number) => void;
   label?: string;
+  /** Summary sections keep just the two directions beside their heading. */
+  compact?: boolean;
+  loading?: boolean;
 }) {
   if (pagination.totalPages <= 1) return null;
+  if (compact) {
+    return (
+      <PaginationRoot className="m-0 w-auto shrink-0" aria-label={label ?? copy.common.pagination}>
+        <PaginationContent>
+          {(['prev', 'next'] as const).map((direction) => {
+            const previous = direction === 'prev';
+            const hasPage = previous ? pagination.hasPrevious : pagination.hasNext;
+            const enabled = !loading && hasPage;
+            const target = page + (previous ? -1 : 1);
+            const name = `${label ?? copy.common.pagination} · ${previous ? copy.common.previousPage : copy.common.nextPage}`;
+            const icon = previous ? (
+              <ChevronLeftIcon aria-hidden="true" />
+            ) : (
+              <ChevronRightIcon aria-hidden="true" />
+            );
+            return (
+              <PaginationItem key={direction}>
+                <PaginationLink
+                  href={hasPage ? hrefForPage(route, query, target) : undefined}
+                  role="link"
+                  aria-disabled={!enabled || undefined}
+                  tabIndex={hasPage ? undefined : -1}
+                  className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                  rel={direction}
+                  aria-label={name}
+                  title={name}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    if (enabled) onGoto(target);
+                  }}
+                >
+                  {icon}
+                </PaginationLink>
+              </PaginationItem>
+            );
+          })}
+        </PaginationContent>
+      </PaginationRoot>
+    );
+  }
   /** One end cap: a link while the step exists, a dimmed stand-in otherwise
       (the row keeps its width). The icon leads on the previous side and
       trails on the next. */

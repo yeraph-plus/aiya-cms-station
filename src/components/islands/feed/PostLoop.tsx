@@ -124,6 +124,7 @@ export default function PostLoop({
   // The heading takes the left slot only in the filter-less mode: chips win
   // it whenever they render, so a page never shows both.
   const hasHeading = !hasChips && Boolean(heading);
+  const sectionHeader = hasHeading && Boolean(more);
   // Navigation mode follows that left slot, never the page: while the filter
   // bar owns the row the visitor is reading a stream, so the next page
   // appends itself; without it — the standing heading, or a bare archive —
@@ -318,7 +319,7 @@ export default function PostLoop({
           scrolls horizontally when it overflows (no visible scrollbar). The
           separator, filter chevron, clear-filter button and view toggles sit
           pinned right. */}
-      <div className="mb-3 flex items-center gap-3">
+      <div className={`mb-3 flex gap-3 ${sectionHeader ? 'items-start' : 'items-center'}`}>
         {hasChips && (
           <nav
             className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -355,33 +356,67 @@ export default function PostLoop({
           </nav>
         )}
         {hasHeading && (
-          <h2 className="relative flex min-w-0 flex-1 items-start gap-2 pb-3 font-display text-lg font-medium text-foreground after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-[50px] after:bg-foreground after:content-['']">
-            {headingIcon && (
-              <svg
-                viewBox="0 0 24 24"
-                width={20}
-                height={20}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className="shrink-0"
-                dangerouslySetInnerHTML={{ __html: headingIcon }}
-              />
-            )}
-            <span className="min-w-0 break-words">{heading}</span>
-          </h2>
+          <div
+            className={`relative min-w-0 flex-1 after:absolute after:w-[50px] after:content-[''] ${sectionHeader ? `min-h-12 pb-4 after:bottom-3.5 after:h-1 after:bg-primary ${headingIcon ? 'after:left-9' : 'after:left-0'}` : 'pb-3 after:bottom-0 after:left-0 after:h-0.5 after:bg-foreground'}`}
+          >
+            <div className={sectionHeader ? 'min-w-0' : 'flex min-h-8 min-w-0 items-center'}>
+              <h2
+                className={`flex min-w-0 items-start gap-2 font-display font-medium leading-6 text-inherit ${sectionHeader ? 'min-h-8 text-xl' : 'text-lg'}`}
+              >
+                {headingIcon && (
+                  <span
+                    className={`flex shrink-0 items-center ${sectionHeader ? 'h-8 self-end translate-y-1' : 'h-6'}`}
+                    aria-hidden="true"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      width={sectionHeader ? 28 : 20}
+                      height={sectionHeader ? 28 : 20}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      dangerouslySetInnerHTML={{ __html: headingIcon }}
+                    />
+                  </span>
+                )}
+                {sectionHeader && more ? (
+                  <a
+                    href={more.href}
+                    aria-label={`${heading} · ${more.label}`}
+                    className="min-w-0 break-words py-1 outline-offset-4 transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    {heading}
+                  </a>
+                ) : (
+                  <span className="min-w-0 break-words">{heading}</span>
+                )}
+              </h2>
+            </div>
+          </div>
         )}
-        {more && (
+        {more && !hasHeading && (
           <a
             href={more.href}
-            aria-label={heading ? `${heading} · ${more.label}` : more.label}
+            aria-label={more.label}
             className="ml-auto shrink-0 text-sm font-medium text-body-muted transition-colors hover:text-primary"
           >
             {more.label} →
           </a>
+        )}
+        {sectionHeader && (
+          <LoopPager
+            compact
+            loading={loading}
+            pagination={state.pagination}
+            page={state.page}
+            route={state.route}
+            query={state.query}
+            copy={copy}
+            onGoto={gotoPage}
+            label={`${heading} · ${copy.common.pagination}`}
+          />
         )}
         {showViewToggle && (
           <div className="ml-auto flex shrink-0 items-center gap-3">
@@ -580,13 +615,16 @@ export default function PostLoop({
       )}
       {/* Keep the observer mounted; all announcements live outside it. */}
       {autoLoad && <div ref={sentinelRef} aria-hidden="true" className="h-px" />}
-      <div className="py-6 text-center text-xs text-body-muted">
-        {loading ? (
-          <Spinner label={copy.posts.loading} />
-        ) : !failed && autoLoad && state.items.length > 0 && !state.pagination.hasNext ? (
-          <p role="status">{copy.posts.noMore}</p>
-        ) : null}
-      </div>
+      {(loading ||
+        (!failed && autoLoad && state.items.length > 0 && !state.pagination.hasNext)) && (
+        <div className="py-6 text-center text-xs text-body-muted">
+          {loading ? (
+            <Spinner label={copy.posts.loading} />
+          ) : !failed && autoLoad && state.items.length > 0 && !state.pagination.hasNext ? (
+            <p role="status">{copy.posts.noMore}</p>
+          ) : null}
+        </div>
+      )}
       {failed && (
         <div className="mt-3 flex flex-col items-start gap-2">
           <p role="alert" className="text-sm text-error">
@@ -597,7 +635,7 @@ export default function PostLoop({
           </Button>
         </div>
       )}
-      {!autoLoad && (
+      {!autoLoad && !sectionHeader && (
         <LoopPager
           pagination={state.pagination}
           page={state.page}

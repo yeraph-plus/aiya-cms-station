@@ -95,7 +95,8 @@ export interface PostLoopProps {
       dangle under the section header — the preference still applies from
       any full list page. */
   showViewToggle?: boolean;
-  /** "More" link pinned right of the heading row (homepage sections):
+  /** Archive target linked by the heading text (homepage sections); its presence
+      selects the compact header pager instead of the full footer pager:
       the archive target the section's window summarizes. Rendered only
       when provided; pages with a view toggle never pass it. */
   more?: { href: string; label: string };

@@ -363,7 +363,20 @@ describe('summary sections identify their own content and navigation', () => {
     expect(html).toMatch(/<h3[^>]*>[\s\S]*?Probe 1[\s\S]*?<\/h3>/);
     expect(html).toContain(`aria-label="区块一 · ${copy.home.viewAll}"`);
     expect(html).toContain(`aria-label="区块一 · ${copy.common.pagination}"`);
-    expect(html).toContain(`aria-label="${copy.common.nextPage}"`);
+    expect(html).toContain(
+      `aria-label="区块一 · ${copy.common.pagination} · ${copy.common.nextPage}"`,
+    );
+    const pager = /<nav[^>]*aria-label="区块一 · 分页"[^>]*>[\s\S]*?<\/nav>/.exec(html)?.[0];
+    expect(pager).toBeDefined();
+    expect(pager?.match(/<li\b/g)).toHaveLength(2);
+    expect(pager).not.toContain('aria-current="page"');
+    expect(html.indexOf(pager!)).toBeLessThan(html.indexOf('<h3'));
+    expect(html).toMatch(
+      /<h2[^>]*><a[^>]*href="\/posts\/"[^>]*aria-label="区块一 · 查看全部"[^>]*>区块一<\/a><\/h2>/,
+    );
+    expect(html).not.toContain(`>${copy.home.viewAll}`);
+    expect(html).toContain('min-h-12 pb-4');
+    expect(html).toContain('after:h-1 after:bg-primary');
     expect(renderLoop(loopChips(1))).not.toContain('<h3');
   });
 });
