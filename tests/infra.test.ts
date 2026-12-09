@@ -20,6 +20,7 @@ const site = {
     seoDescription: '',
     gaId: '',
     postNotice: '',
+    resourceNotice: '',
   },
   footer: { links: [], hitokoto: false },
   comments: {

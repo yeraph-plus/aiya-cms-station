@@ -1459,6 +1459,11 @@
         "name": "postNotice",
         "type": "string",
         "nullable": false
+      },
+      {
+        "name": "resourceNotice",
+        "type": "string",
+        "nullable": false
       }
     ],
     "SiteFooter": [

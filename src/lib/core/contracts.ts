@@ -251,6 +251,8 @@ export const siteDefaultsSchema = z.object({
       markup ahead of the sanitizer. `.catch('')` degrades a payload from
       a not-yet-updated backend to "no notice" instead of failing /site. */
   postNotice: z.string().catch(''),
+  /** The resource detail pages' own notice field, same contract rules. */
+  resourceNotice: z.string().catch(''),
 });
 /** One compliance link row from the footer repeater. The URL is authored in
     the admin, so it is a path or an external URL like every other link row. */
