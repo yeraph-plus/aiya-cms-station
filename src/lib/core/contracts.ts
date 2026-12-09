@@ -245,6 +245,12 @@ export const siteDefaultsSchema = z.object({
   seoDescription: wpText(z.string()),
   /** Google Analytics measurement id; the front end renders the snippet. */
   gaId: z.string(),
+  /** Rich site notice at the bottom of the detail pages — already
+      kses-sanitized HTML from the backend (0.97.x). Deliberately plain
+      `z.string()` (not wpText): entity-decoding HTML could resurrect
+      markup ahead of the sanitizer. `.catch('')` degrades a payload from
+      a not-yet-updated backend to "no notice" instead of failing /site. */
+  postNotice: z.string().catch(''),
 });
 /** One compliance link row from the footer repeater. The URL is authored in
     the admin, so it is a path or an external URL like every other link row. */

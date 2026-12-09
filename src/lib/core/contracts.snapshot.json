@@ -1454,6 +1454,11 @@
         "name": "gaId",
         "type": "string",
         "nullable": false
+      },
+      {
+        "name": "postNotice",
+        "type": "string",
+        "nullable": false
       }
     ],
     "SiteFooter": [

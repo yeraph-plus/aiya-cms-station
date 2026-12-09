@@ -19,6 +19,7 @@ const site = {
     seoKeywords: '',
     seoDescription: '',
     gaId: '',
+    postNotice: '',
   },
   footer: { links: [], hitokoto: false },
   comments: {

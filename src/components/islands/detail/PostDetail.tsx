@@ -7,6 +7,7 @@ import {
   DownloadSection,
   PrevNextNav,
   RelatedList,
+  SiteNotice,
   useViewPing,
 } from '@/components/islands/detail/parts';
 import PostDiscussions from '@/components/islands/detail/PostDiscussions';
@@ -48,6 +49,9 @@ export interface DetailShellProps {
   /** Term icons pre-resolved server-side (termIconMap) — keyed by term id;
       lucide-static must never enter the client bundle. */
   termIcons?: Record<string, string | null>;
+  /** Site notice from /site defaults (settings-authored rich HTML);
+      '' hides the bottom notice card. */
+  siteNotice?: string;
 }
 
 /** Post detail shell: two columns — the article left, author + related right. */
@@ -68,6 +72,7 @@ export default function PostDetail({
   timezone,
   termIcons,
   commentsWindow,
+  siteNotice,
 }: DetailShellProps & {
   related: PostSummary[];
   downloads: FileList[] | null;
@@ -98,6 +103,7 @@ export default function PostDetail({
               locale={locale}
               timezone={timezone}
             />
+            <SiteNotice notice={siteNotice ?? ''} />
           </CardContent>
         </Card>
         <PrevNextNav post={post} locale={locale} />

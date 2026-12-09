@@ -6,6 +6,7 @@ import {
   AuthorCard,
   CommentsBlock,
   RelatedList,
+  SiteNotice,
   useViewPing,
 } from '@/components/islands/detail/parts';
 import PostDiscussions from '@/components/islands/detail/PostDiscussions';
@@ -49,6 +50,7 @@ export default function ResourceDetail({
   timezone,
   termIcons,
   commentsWindow,
+  siteNotice,
 }: DetailShellProps & {
   related: PostSummary[];
   downloads: FileList[] | null;
@@ -87,6 +89,7 @@ export default function ResourceDetail({
               locale={locale}
               timezone={timezone}
             />
+            <SiteNotice notice={siteNotice ?? ''} />
           </CardContent>
         </Card>
         <CommentsBlock

@@ -4,6 +4,7 @@ import {
   SimpleHeader,
   CommentsBlock,
   DownloadSection,
+  SiteNotice,
   useViewPing,
 } from '@/components/islands/detail/parts';
 import { Card, CardContent } from '@/components/ui/card';
@@ -26,6 +27,7 @@ export default function PageDetail({
   timezone,
   termIcons,
   commentsWindow,
+  siteNotice,
 }: DetailShellProps & { downloads: FileList[] | null; commentsWindow: CommentsWindow }) {
   useViewPing(post.id);
   return (
@@ -47,6 +49,7 @@ export default function PageDetail({
             locale={locale}
             timezone={timezone}
           />
+          <SiteNotice notice={siteNotice ?? ''} />
         </CardContent>
       </Card>
       <CommentsBlock

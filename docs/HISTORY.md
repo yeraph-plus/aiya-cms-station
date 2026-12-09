@@ -6,6 +6,14 @@
 > 介绍与部署见 [`../README.md`](../README.md)。各附录为退役时的原文机械拷贝
 > （未按现状订正，细节可能落后）；需要改动前原文时经 git 历史取回。
 
+## 2026-12-09：正文页底部站点提示
+
+按站长要求新增「站点提示」：后端 Frontend 设置页填写（tinymce 富文本，保存即 wp_kses_post 清洗，完整格式支持），经 `GET /site` 的 `defaults.postNotice`（SiteDefaults 增量字段，契约快照同步）下发；后端读侧对选项值再跑一遍 kses 兜底。前端在文章/资源/独立页三个详情岛主列底部（评论区块之后）新增 `SiteNotice` 卡片：空值不渲染，渲染前经共享净化边界 `safeContent` 二次净化（防御纵深——后端 HTML 是数据不是可信标记），媒体 URL 照走 /media 同源代理；zod 侧用 `z.string().catch('')`，未升级的后端载荷降级为不显示而不是 503。`wpText` 有意不用——实体解码可能在净化前复活标记。
+
+按站长反馈改版：提示区块从评论后独立卡片改为**正文结尾饰线**——挂在详情卡片内部（ArticleBody/DownloadSection 之后），一条 `bg-border` 细线中嵌 lucide `FeatherIcon`（16px、次要色、两侧 16px 间距、左右线宽相等），下方提示 HTML 以 `text-body-muted text-sm text-center` 居中渲染；净化边界不变（safeContent 二次净化、媒体走 /media 同源代理），`z.string().catch('')` 降级语义不变。无头 Chrome CDP 实测几何（线宽相等、图标居中、textAlign center、color rgb(103,103,115)、正文卡片内）与浅色渲染截图。
+
+后端同批补 i18n：POT 全量重建 + zh_CN PO 合入 + 3 条新翻译 + MO 重编译，后台「站点提示/正文页提示/描述」即时生效（流程与验证见 aiya-core ROADMAP 同日条目）。本地测试站已 DB 直写样例提示供预览。`npm run verify` 通过：astro check 0 错、592 tests。未部署。
+
 ## 2026-11-18：首页分页焦点回归修复与提交收尾
 
 按站长要求修复整批静态审查发现的 P2，并将本轮首页标题 / 紧凑分页调整一并提交。compact 分页持续挂载同一链接节点，以 aria-disabled 与事件守卫禁用，边界移除 href / 顺序 Tab 入口而保留已有焦点。UX 同步焦点契约，标题与图标配方不变。

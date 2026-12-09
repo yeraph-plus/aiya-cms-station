@@ -58,6 +58,7 @@ const fallbackSite: Site = {
     seoKeywords: '',
     seoDescription: '',
     gaId: '',
+    postNotice: '',
   },
   footer: { links: [], hitokoto: false },
   comments: {
