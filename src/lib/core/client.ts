@@ -55,6 +55,7 @@ import {
   profileResponseSchema,
   profileUpdateSchema,
   ratingResponseSchema,
+  pollResponseSchema,
   relatedResponseSchema,
   registerRequestSchema,
   resourcesQuerySchema,
@@ -144,6 +145,7 @@ const WRITE_ALLOWLIST: ReadonlyArray<{ method: WriteMethod; pattern: RegExp }> =
   // the allowlist stays the complete map of writable routes.
   { method: 'POST', pattern: /^users\/me\/avatar$/ },
   { method: 'POST', pattern: /^content\/\d+\/(like|view|rating|comments|unlock|downloads)$/ },
+  { method: 'POST', pattern: /^polls\/\d+\/vote$/ },
   { method: 'POST', pattern: /^discussions$/ },
   { method: 'POST', pattern: /^discussions\/\d+\/replies$/ },
   { method: 'POST', pattern: /^discussions\/\d+\/like$/ },
@@ -576,6 +578,19 @@ export function createAiyaClient(options: ClientOptions) {
       if (!Number.isSafeInteger(id) || id < 1) throw new AiyaApiError('configuration', 400);
       return request('POST', `content/${id}/comments`, commentCreatedResponseSchema, {
         body: commentCreateSchema.parse(input),
+      });
+    },
+
+    // ---- polls (marker-driven; the body HTML carries only the id) ----
+    poll: (id: number) => {
+      if (!Number.isSafeInteger(id) || id < 1) throw new AiyaApiError('configuration', 400);
+      return request('GET', `polls/${id}`, pollResponseSchema);
+    },
+    votePoll: (id: number, optionIds: number[]) => {
+      if (!Number.isSafeInteger(id) || id < 1) throw new AiyaApiError('configuration', 400);
+      const parsed = z.array(z.number().int().min(1)).max(64).parse(optionIds);
+      return request('POST', `polls/${id}/vote`, pollResponseSchema, {
+        body: { value: parsed },
       });
     },
 

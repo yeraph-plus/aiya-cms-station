@@ -493,6 +493,16 @@ const en_US: Dictionary = {
     scaffoldMessage:
       'The page framework is in place; content pages are assembled page by page in phase 3.',
   },
+  poll: {
+    vote: 'Vote',
+    changeVote: 'Change vote',
+    thanks: 'Vote recorded',
+    closed: 'Voting closed',
+    voters: (n: number) => `${n} ${n === 1 ? 'voter' : 'voters'}`,
+    multiple: 'Multiple choice',
+    single: 'Single choice',
+    guestHint: 'Please sign in to vote.',
+  },
   errors: {
     aiya_invalid_credentials: 'The email address or the password is incorrect.',
     aiya_email_exists: 'This email address is already registered.',

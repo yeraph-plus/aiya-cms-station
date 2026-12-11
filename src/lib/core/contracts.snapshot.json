@@ -922,6 +922,48 @@
         "nullable": false
       }
     ],
+    "PollResult": [
+      {
+        "name": "id",
+        "type": "int",
+        "nullable": false
+      },
+      {
+        "name": "question",
+        "type": "string",
+        "nullable": false
+      },
+      {
+        "name": "multiple",
+        "type": "bool",
+        "nullable": false
+      },
+      {
+        "name": "endsAt",
+        "type": "string",
+        "nullable": false
+      },
+      {
+        "name": "closed",
+        "type": "bool",
+        "nullable": false
+      },
+      {
+        "name": "voterCount",
+        "type": "int",
+        "nullable": false
+      },
+      {
+        "name": "options",
+        "type": "array",
+        "nullable": false
+      },
+      {
+        "name": "viewerOptions",
+        "type": "array",
+        "nullable": false
+      }
+    ],
     "PostDetail": [
       {
         "name": "id",

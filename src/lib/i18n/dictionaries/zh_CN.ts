@@ -486,6 +486,16 @@ const zh_CN = {
     scaffoldTitle: '骨架已就绪',
     scaffoldMessage: '页面框架完成，内容页将从阶段三开始逐页组装。',
   },
+  poll: {
+    vote: '投票',
+    changeVote: '修改投票',
+    thanks: '投票成功',
+    closed: '投票已截止',
+    voters: (n: number) => `${n} 人投票`,
+    multiple: '多选',
+    single: '单选',
+    guestHint: '请先登录后投票。',
+  },
   errors: {
     // auth
     aiya_invalid_credentials: '登录邮箱或密码不正确。',

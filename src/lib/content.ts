@@ -184,6 +184,10 @@ export function safeContent(html: string): string {
       'tr',
       'th',
       'td',
+      // The poll part (aiya-core Domain/Poll): a bare marker carrying only
+      // the instance id — the tally and the ballot travel through the poll
+      // endpoints, never the body HTML.
+      'aiya-poll',
     ],
     allowedAttributes: {
       // `rel` survives so the outbound stamp above — and an author's own
@@ -210,6 +214,7 @@ export function safeContent(html: string): string {
       dl: ['data-ratio'],
       details: ['open'],
       alert: ['level', 'title'],
+      'aiya-poll': ['data-poll-id'],
     },
     allowedSchemes: ['https', 'http', 'mailto'],
     allowedSchemesByTag: { img: ['https', 'http'] },
@@ -266,6 +271,9 @@ export function sanitizeDiscussionHtml(html: string): string {
       'figure',
       'figcaption',
       'img',
+      // The poll part, same marker terms as safeContent — a community
+      // thread body may embed one just like an article can.
+      'aiya-poll',
     ],
     allowedAttributes: {
       a: ['href', 'title'],
@@ -280,6 +288,7 @@ export function sanitizeDiscussionHtml(html: string): string {
         'data-rating',
         'data-rating-count',
       ],
+      'aiya-poll': ['data-poll-id'],
       img: ['src', 'alt', 'class'],
     },
     allowedSchemes: ['https', 'http', 'mailto'],

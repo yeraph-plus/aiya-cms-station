@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import UnlockGate from '@/components/islands/UnlockGate';
+import { PollBody } from '@/components/islands/PollBody';
 import { safeContent } from '@/lib/content';
 import { isCrossOrigin, linkDisplay } from '@/lib/links';
 import { PROSE_CLASS } from '@/lib/prose';
@@ -151,10 +152,9 @@ const ProseBody = memo(function ProseBody({
   onOpenOutbound: (anchor: HTMLAnchorElement, href: string) => void;
 }) {
   const copy = t(locale);
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const [prose, setProse] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const prose = bodyRef.current;
     if (!prose) return;
     const copyLabel = copy.common.copy;
     const copiedLabel = copy.common.copied;
@@ -226,14 +226,10 @@ const ProseBody = memo(function ProseBody({
         onOpenOutbound(node, target);
       });
     });
-  }, [html, copy.common.copy, copy.common.copied, onOpenGallery, onOpenOutbound]);
+  }, [html, prose, copy.common.copy, copy.common.copied, onOpenGallery, onOpenOutbound]);
 
   return (
-    <div
-      ref={bodyRef}
-      className={PROSE_CLASS}
-      dangerouslySetInnerHTML={{ __html: safeContent(html) }}
-    />
+    <PollBody html={safeContent(html)} locale={locale} className={PROSE_CLASS} onNode={setProse} />
   );
 });
 

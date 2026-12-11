@@ -29,6 +29,7 @@ import EmptyNote from '@/components/islands/EmptyNote';
 import Spinner from '@/components/islands/Spinner';
 import Avatar from '@/components/islands/Avatar';
 import ConfirmPopover from '@/components/islands/ConfirmPopover';
+import { PollBody } from '@/components/islands/PollBody';
 import RichEditor, {
   AttachmentStrip,
   PostEditorBlock,
@@ -661,9 +662,10 @@ function CommunityFeedInner({
                       ))}
                     </div>
                   )}
-                  <div
+                  <PollBody
+                    html={thread.contentSafe}
+                    locale={locale}
                     className="prose-community mt-1.5 text-sm leading-relaxed text-foreground"
-                    dangerouslySetInnerHTML={{ __html: thread.contentSafe }}
                   />
                   {thread.images.length > 0 && (
                     <div className="mt-2.5">

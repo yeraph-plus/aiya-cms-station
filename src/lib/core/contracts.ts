@@ -811,6 +811,34 @@ export const viewResultSchema = z.object({ views: count });
 export const ratingResultSchema = z.object({ score: count, count: count, already: z.boolean() });
 
 // ---------------------------------------------------------------------------
+// Polls (Domain/Poll, 0.139.0): the marker in the body HTML carries the
+// instance id only — the tally and the viewer's ballot travel through the
+// poll endpoints, never the body render (it is a shared-cacheable payload).
+// ---------------------------------------------------------------------------
+
+export const pollOptionSchema = z.object({
+  id,
+  label: z.string(),
+  votes: count,
+});
+
+/** The PollResult DTO both the read and the vote write answer. `endsAt`
+    stays the empty string for an open-ended poll (the Discussion date
+    convention); `closed` is the deadline's verdict, precomputed. Guests
+    read the tally with an empty viewerOptions list. */
+export const pollResultSchema = z.object({
+  id,
+  question: z.string(),
+  multiple: z.boolean(),
+  endsAt: isoOrEmptySchema,
+  closed: z.boolean(),
+  voterCount: count,
+  options: z.array(pollOptionSchema),
+  viewerOptions: z.array(id),
+});
+export const pollResponseSchema = itemEnvelope(pollResultSchema);
+
+// ---------------------------------------------------------------------------
 // Credits (Domain/Credit, 0.47.0; cost-accounting ledger — nothing is a
 // permanent deposit, every grant bucket expires)
 // ---------------------------------------------------------------------------

@@ -483,6 +483,16 @@ const zh_TW: Dictionary = {
     scaffoldTitle: '骨架已就緒',
     scaffoldMessage: '頁面框架完成，內容頁將從階段三開始逐頁組裝。',
   },
+  poll: {
+    vote: '投票',
+    changeVote: '修改投票',
+    thanks: '投票成功',
+    closed: '投票已截止',
+    voters: (n: number) => `${n} 人投票`,
+    multiple: '多選',
+    single: '單選',
+    guestHint: '請先登入後投票。',
+  },
   errors: {
     aiya_invalid_credentials: '登入信箱或密碼不正確。',
     aiya_email_exists: '該信箱已被註冊。',
