@@ -515,6 +515,7 @@ const en_US: Dictionary = {
     aiya_already_logged_in: 'You are already signed in.',
     aiya_not_logged_in: 'Please sign in first.',
     aiya_thread_closed: 'This thread is closed; likes are no longer accepted.',
+    aiya_poll_closed: 'Voting has closed; ballots are no longer accepted.',
     aiya_user_missing: 'The account could not be loaded, please retry later.',
     aiya_invalid_param: 'The submission failed validation, please check and retry.',
     aiya_validation_failed: 'The submission failed validation, please check and retry.',

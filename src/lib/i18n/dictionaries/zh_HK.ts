@@ -506,6 +506,7 @@ const zh_HK: Dictionary = {
     aiya_already_logged_in: '你已經係登入狀態。',
     aiya_not_logged_in: '請先登入。',
     aiya_thread_closed: '討論已關閉，不再接受點讚。',
+    aiya_poll_closed: '投票已截止，不能再投。',
     aiya_user_missing: '帳號資訊載入失敗，請稍後重試。',
     aiya_invalid_param: '提交嘅內容未通過校驗，請檢查後重試。',
     aiya_validation_failed: '提交嘅內容未通過校驗，請檢查後重試。',
