@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { LoaderCircleIcon, MessageCircleIcon, MessageSquareQuoteIcon, XIcon } from 'lucide-react';
 
@@ -140,6 +140,31 @@ export default function CommentSection({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The viewer's own held comments (moderation queue): fetched once for
+  // logged-in viewers — identity rides the bearer, guests cannot be
+  // re-identified across reloads and only ever see the comment they just
+  // submitted (added from the create response below).
+  const [pending, setPending] = useState<Comment[]>([]);
+
+  useEffect(() => {
+    if (!loggedIn) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const response = await fetch(`/api/content/${postId}/comments/mine`);
+        const json = (await response.json().catch(() => null)) as {
+          ok?: boolean;
+          items?: Comment[];
+        } | null;
+        if (alive && response.ok && json?.ok && json.items) setPending(json.items);
+      } catch {
+        // The queue view is additive; a failed fetch stays silent.
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [loggedIn, postId]);
 
   // Display tree: threading collapses to a flat stream when off, the
   // depth cap folds deeper replies onto the last visible level, and the
@@ -228,12 +253,18 @@ export default function CommentSection({
         created?: boolean;
         status?: string;
         code?: string;
+        comment?: Comment | null;
       } | null;
       if (json?.ok && json.created) {
         setHtml('');
         setImages([]);
         setReplyTo(null);
         if (json.status === 'held') {
+          // Show the held comment in the own-pending block immediately —
+          // the list only ever carries approved comments.
+          if (json.comment) {
+            setPending((prev) => appendUnique(prev, [json.comment as Comment], (item) => item.id));
+          }
           setNotice(copy.heldNotice);
         } else {
           window.location.reload(); // approved: SSR re-renders with the new comment
@@ -398,6 +429,26 @@ export default function CommentSection({
         </div>
       )}
 
+      {/* The viewer's own held comments — author-only moderation-queue
+          view; every card is flagged 待审核 and carries no reply affordance. */}
+      {pending.length > 0 && (
+        <div className="mt-5 flex flex-col gap-3" data-comment-pending>
+          <h3 className="flex items-center gap-2 text-sm font-medium text-foreground">
+            {copy.pendingTitle}
+            <Badge variant="secondary">{pending.length}</Badge>
+          </h3>
+          {pending.map((comment) => (
+            <CommentCard
+              key={`pending-${comment.id}`}
+              comment={comment}
+              locale={locale}
+              timezone={timezone}
+              pending
+            />
+          ))}
+        </div>
+      )}
+
       <div className="mt-5 flex flex-col gap-3" data-comment-list>
         {pages.flat().length === 0 && total === 0 ? (
           <Empty className="rounded-lg border border-dashed border-border">
@@ -453,15 +504,25 @@ function CommentCard({
   locale,
   timezone,
   onReply,
+  pending = false,
 }: {
   comment: Comment;
   locale: Locale;
   timezone?: string;
   onReply?: () => void;
+  /** Held for moderation: the author-only view — badge says so, no reply
+      affordance (replies attach to approved parents only). */
+  pending?: boolean;
 }) {
   const copy = t(locale).comments;
   return (
-    <div className="rounded-lg border border-border bg-surface p-4">
+    <div
+      className={
+        pending
+          ? 'rounded-lg border border-status-warning/40 bg-surface p-4'
+          : 'rounded-lg border border-border bg-surface p-4'
+      }
+    >
       <div className="flex items-center gap-2 text-sm">
         <Avatar
           url={comment.author.avatar ? rewriteMediaUrl(comment.author.avatar) : null}
@@ -474,6 +535,11 @@ function CommentCard({
             {displayDate(comment.publishedAt, locale, timezone)}
           </span>
         )}
+        {pending && (
+          <Badge variant="outline" className="text-status-warning border-status-warning/40">
+            {copy.pendingBadge}
+          </Badge>
+        )}
         {onReply && (
           <Button variant="link" size="sm" className="ml-auto h-auto p-0 text-xs" onClick={onReply}>
             {copy.reply}
@@ -484,6 +550,7 @@ function CommentCard({
         className="aiya-comment-body mt-2 text-sm leading-relaxed text-foreground"
         dangerouslySetInnerHTML={{ __html: sanitizeCommentHtml(comment.bodyHtml) }}
       />
+      {pending && <p className="mt-2 text-xs text-body-muted">{copy.pendingNote}</p>}
     </div>
   );
 }

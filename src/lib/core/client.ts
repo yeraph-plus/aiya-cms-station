@@ -39,6 +39,7 @@ import {
   loginRequestSchema,
   membershipResponseSchema,
   meResponseSchema,
+  myCommentsResponseSchema,
   notificationsResponseSchema,
   orderCreateSchema,
   orderCreatedResponseSchema,
@@ -410,6 +411,12 @@ export function createAiyaClient(options: ClientOptions) {
       return request('GET', `content/${id}/comments`, commentsResponseSchema, {
         query: commentsQuerySchema.parse(query),
       });
+    },
+    /** The logged-in viewer's own held comments on one post — the
+        moderation-queue view; guests answer an empty list server-side. */
+    myComments: (id: number) => {
+      if (!Number.isSafeInteger(id) || id < 1) throw new AiyaApiError('configuration', 400);
+      return request('GET', `content/${id}/comments/mine`, myCommentsResponseSchema);
     },
     /** Cross-type search, one type at a time: the endpoint's typed mode
         (standard paged list, relevance-ordered). Q shorter than 2 chars

@@ -621,6 +621,10 @@ export const commentCreatedSchema = z.object({
   id,
   /** `held` = awaiting moderation; the UI must say so instead of vanishing. */
   status: z.enum(['approved', 'held']),
+  /** The presented body of the created comment (missing/`null` only on
+      backend read-back failure): held ones feed the own-pending block
+      without a refetch; approved ones are redundant with the SSR reload. */
+  comment: commentSchema.nullable().optional(),
 });
 /** The processed image facts of one community upload (post image-processor). */
 export const uploadedImageSchema = z.object({
@@ -934,6 +938,9 @@ export const deletedResponseSchema = itemEnvelope(z.object({ deleted: z.literal(
 export const downloadsResponseSchema = itemEnvelope(downloadsSchema);
 export const fileDownloadResponseSchema = itemEnvelope(fileDownloadSchema);
 export const commentsResponseSchema = listEnvelope(commentSchema);
+/** The logged-in viewer's own held comments on one post (`comments/mine`):
+    every item here is a hold; guests answer an empty list. */
+export const myCommentsResponseSchema = listEnvelope(commentSchema);
 export const commentCreatedResponseSchema = itemEnvelope(commentCreatedSchema);
 export const meResponseSchema = itemEnvelope(userSchema);
 export const accountDeletionResponseSchema = itemEnvelope(accountDeletionStatusSchema);
