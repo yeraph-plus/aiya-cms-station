@@ -230,7 +230,7 @@ const zh_HK: Dictionary = {
     noBoardNotice: '暫無可用板塊',
     kicker: 'COMMUNITY',
     title: '討論區',
-    boardTitle: (name: string) => `${name} Â· 討論區`,
+    boardTitle: (name: string) => `${name} · 討論區`,
     all: '全部',
     status_open: '進行中',
     status_answered: '已回答',

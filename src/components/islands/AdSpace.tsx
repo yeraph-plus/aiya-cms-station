@@ -47,7 +47,7 @@ export default function AdSpace({ slots }: { slots: AdSlot[] }) {
             title={slot.label}
             // self-start: the grid would otherwise stretch the card to the
             // row's tallest sibling. The card simply wraps its image.
-            className="group relative block w-full self-start overflow-hidden rounded-lg border border-border bg-muted/30 transition-all hover:border-primary/50 hover:shadow-sm"
+            className="group relative block w-full self-start overflow-hidden rounded-lg border border-border bg-muted/30 transition-[border-color,box-shadow] hover:border-primary/50 hover:shadow-sm"
           >
             <img
               src={slot.image.url}
@@ -65,7 +65,7 @@ export default function AdSpace({ slots }: { slots: AdSlot[] }) {
               loading="lazy"
               decoding="async"
             />
-            <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-scrim-modal px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
+            <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-scrim-modal px-1.5 py-0.5 text-2xs font-medium text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
               <MegaphoneIcon className="size-3" aria-hidden="true" />
               {slot.label}
             </span>

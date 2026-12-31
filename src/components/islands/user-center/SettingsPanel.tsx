@@ -328,7 +328,7 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
   return (
     <div className="rounded-lg border border-border bg-surface">
       <section className="border-b border-border p-6">
-        <h3 className="text-sm font-semibold tracking-wide text-foreground">{copy.avatarTitle}</h3>
+        <h3 className="text-sm font-semibold text-foreground">{copy.avatarTitle}</h3>
         <div className="mt-3 flex items-center gap-4">
           <Avatar url={avatarUrl} name={user.nickname} className="size-16 text-xl font-semibold" />
           <Button variant="outline" size="sm" onClick={() => setDialogOpen(true)}>
@@ -355,7 +355,7 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
       </section>
 
       <section className="border-b border-border p-6">
-        <h3 className="text-sm font-semibold tracking-wide text-foreground">{copy.profileTitle}</h3>
+        <h3 className="text-sm font-semibold text-foreground">{copy.profileTitle}</h3>
         <form onSubmit={(event) => void submitProfile(event)} className="mt-3 flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
@@ -447,7 +447,7 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
       </section>
 
       <section className="border-b border-border p-6">
-        <h3 className="text-sm font-semibold tracking-wide text-foreground">{copy.accountTitle}</h3>
+        <h3 className="text-sm font-semibold text-foreground">{copy.accountTitle}</h3>
         <p className="mt-1 text-xs text-body-muted">
           {copy.lastLoginLabel} · {user.lastLoginAt || '—'}
         </p>
@@ -533,9 +533,7 @@ export default function SettingsPanel({ user, locale, localeOptions, copy }: Pro
 
       {deletionStatus !== null && (
         <section className="p-6">
-          <h3 className="text-sm font-semibold tracking-wide text-foreground">
-            {copy.dangerTitle}
-          </h3>
+          <h3 className="text-sm font-semibold text-foreground">{copy.dangerTitle}</h3>
           {deletionStatus.pending ? (
             <div className="mt-3 rounded-lg border border-error/40 bg-error/5 p-4">
               <p className="text-sm font-semibold text-error">{copy.deletionPendingTitle}</p>

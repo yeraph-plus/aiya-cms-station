@@ -212,7 +212,7 @@ const en_US: Dictionary = {
   categories: {
     title: 'Categories',
     empty: 'No categories yet.',
-    countLabel: (n: number) => `${n} posts`,
+    countLabel: (n: number) => (n === 1 ? '1 post' : `${n} posts`),
   },
   community: {
     description: 'Questions, feedback and chatter land here.',
@@ -231,7 +231,7 @@ const en_US: Dictionary = {
     noBoardNotice: 'No boards available',
     kicker: 'COMMUNITY',
     title: 'Discussions',
-    boardTitle: (name: string) => `${name} Â· Discussions`,
+    boardTitle: (name: string) => `${name} · Discussions`,
     all: 'All',
     status_open: 'Open',
     status_answered: 'Answered',

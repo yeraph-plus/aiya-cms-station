@@ -190,7 +190,5 @@ export function AuthorCard({
 
 /** Shared section heading for sidebar panels. */
 export function SidebarHeading({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="mb-3 text-xs font-medium uppercase tracking-wide text-body-muted">{children}</h2>
-  );
+  return <h2 className="mb-3 text-xs font-medium text-body-muted">{children}</h2>;
 }

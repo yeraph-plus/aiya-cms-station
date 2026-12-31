@@ -33,64 +33,95 @@ interface CardProps {
   href?: string;
 }
 
-/** One category card: cover on top (site default preview as fallback) with
-    a dark fade overlay carrying the type badge + title, the description on
-    its own line and the post count at the right. Shared by the /categories/
-    hub grid and the category page header. */
+/** One category card: with a cover the title/count/description ride on the
+    image over the shared scrim; without one the card stays compact — the
+    empty 3:1 cover slot is not rendered as a dead color band. The type
+    label is quiet text in both variants (one accent per screen, not a
+    repeated pill). Shared by the /categories/ hub grid and the category
+    page header. */
 export function CategoryCard({ card, defaultCover, href }: CardProps) {
   const cover = card.cover ?? defaultCover;
-  const body = (
-    <>
-      <div className="relative">
-        {cover ? (
-          <img
-            src={cover.url}
-            alt={cover.alt}
-            width={cover.width ?? 640}
-            height={cover.height ?? 214}
-            className="aspect-[3/1] max-h-64 w-full object-cover"
-            loading="lazy"
-            decoding="async"
-          />
-        ) : (
-          <div className="aspect-[3/1] max-h-64 w-full bg-secondary" aria-hidden="true" />
-        )}
-        {/* Dark fade: text legibility over any cover */}
-        <div className="hero-scrim absolute inset-0" aria-hidden="true" />
-        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 p-3">
-          <div className="flex min-w-0 items-center justify-between gap-2">
-            <span className="flex min-w-0 items-center gap-2">
-              {card.icon && (
-                <svg
-                  viewBox="0 0 24 24"
-                  width={18}
-                  height={18}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  className="shrink-0 text-white/90"
-                  dangerouslySetInnerHTML={{ __html: card.icon }}
-                />
-              )}
-              <span className="truncate font-display text-xl font-semibold text-white">
-                {card.name}
-              </span>
-              <span className="shrink-0 rounded bg-primary px-1.5 py-px text-xs leading-4 text-primary-foreground">
-                {card.typeLabel}
-              </span>
-            </span>
-            <span className="shrink-0 text-sm tabular-nums text-white/85">{card.countText}</span>
-          </div>
-          {card.description !== '' && (
-            <p className="line-clamp-2 text-sm leading-5 text-white/80">{card.description}</p>
-          )}
-        </div>
-      </div>
-    </>
+  const meta = (
+    <span className="shrink-0 text-sm tabular-nums text-white/85">{card.countText}</span>
   );
+  /** JSX must be built only when cover exists — element creation evaluates
+      eagerly, so a stored `cover!.url` element would crash the null branch. */
+  const coverBody = (cover: CategoryCardImage) => (
+    <div className="relative">
+      <img
+        src={cover.url}
+        alt={cover.alt}
+        width={cover.width ?? 640}
+        height={cover.height ?? 214}
+        className="aspect-[3/1] max-h-64 w-full object-cover"
+        loading="lazy"
+        decoding="async"
+      />
+      {/* Dark fade: text legibility over any cover */}
+      <div className="hero-scrim absolute inset-0" aria-hidden="true" />
+      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 p-3">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-2">
+            {card.icon && (
+              <svg
+                viewBox="0 0 24 24"
+                width={18}
+                height={18}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="shrink-0 text-white/90"
+                dangerouslySetInnerHTML={{ __html: card.icon }}
+              />
+            )}
+            <span className="truncate font-display text-xl font-semibold text-white">
+              {card.name}
+            </span>
+            <span className="shrink-0 text-xs leading-4 text-white/85">{card.typeLabel}</span>
+          </span>
+          {meta}
+        </div>
+        {card.description !== '' && (
+          <p className="line-clamp-2 text-sm leading-5 text-white/80">{card.description}</p>
+        )}
+      </div>
+    </div>
+  );
+  const compact = (
+    <div className="flex flex-col gap-1 p-4">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2">
+          {card.icon && (
+            <svg
+              viewBox="0 0 24 24"
+              width={18}
+              height={18}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="shrink-0 text-body-muted"
+              dangerouslySetInnerHTML={{ __html: card.icon }}
+            />
+          )}
+          <span className="truncate font-display text-lg font-medium text-foreground group-hover:text-primary">
+            {card.name}
+          </span>
+          <span className="shrink-0 text-xs leading-4 text-body-muted">{card.typeLabel}</span>
+        </span>
+        <span className="shrink-0 text-sm tabular-nums text-body-muted">{card.countText}</span>
+      </div>
+      {card.description !== '' && (
+        <p className="line-clamp-2 text-sm leading-5 text-body">{card.description}</p>
+      )}
+    </div>
+  );
+  const body = cover ? coverBody(cover) : compact;
 
   return (
     <Card className="group overflow-hidden rounded-lg transition-shadow duration-base hover:shadow-sm">

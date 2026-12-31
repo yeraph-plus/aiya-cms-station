@@ -205,8 +205,12 @@ export function PollCard({ pollId, locale }: { pollId: number; locale: Locale })
                   aria-hidden="true"
                 />
                 <div className="relative flex items-center justify-between px-3 py-2 text-sm">
-                  <span className={chosen ? 'font-medium text-foreground' : 'text-body'}>
-                    {chosen && '✓ '}
+                  <span
+                    className={`flex items-center gap-1.5 ${chosen ? 'font-medium text-foreground' : 'text-body'}`}
+                  >
+                    {chosen && (
+                      <CheckIcon className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    )}
                     {option.label}
                   </span>
                   <span className="text-xs text-body-muted">
